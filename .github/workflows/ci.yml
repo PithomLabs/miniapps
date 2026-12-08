@@ -19,7 +19,7 @@ jobs:
       - name: gofmt clean
         run: test -z "$(gofmt -l .)"
       - name: build
-        run: task build
+        run: task test:build
 
   guard:
     runs-on: ubuntu-latest
@@ -59,7 +59,7 @@ jobs:
       - name: secret scan (allowlisted synthetics only)
         run: |
           touch scripts/ci/secret-allowlist.txt
-          ! grep -rnE 'BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|xox[bap]-|FlyV1 |gh[pousr]_' \
+          ! grep -rnE 'BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|xox[bap]-|FlyV1[ ]|gh[pousr]_' \
             --exclude-dir=.git --exclude='secret-allowlist.txt' . \
             | grep -vFf scripts/ci/secret-allowlist.txt
 
