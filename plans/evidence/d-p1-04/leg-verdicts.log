@@ -1,0 +1,9 @@
+=== localgate-20261208T103459Z-p2484978 ===
+pkg: 145 pass 0 fail 0 skip
+golden: {'TestGoldenFullLoop': 'pass', 'TestGoldenTenantIsolation': 'pass', 'TestGoldenDeterminism': 'pass'}
+=== localgate-20261208T105109Z-p2587976 ===
+pkg: 145 pass 0 fail 0 skip
+golden: {'TestGoldenFullLoop': 'pass', 'TestGoldenTenantIsolation': 'pass', 'TestGoldenDeterminism': 'pass'}
+=== localgate-20261208T105415Z-p2623474 ===
+pkg: 142 pass 0 fail 3 skip
+golden: {'TestGoldenFullLoop': 'skip', 'TestGoldenTenantIsolation': 'skip', 'TestGoldenDeterminism': 'skip'}

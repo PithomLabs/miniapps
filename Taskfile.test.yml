@@ -1,0 +1,12 @@
+version: "3"
+
+tasks:
+  build:
+    desc: Compile root + allowlisted nested modules (binaries to temp dir)
+    cmds:
+      - ./scripts/ci/test-all.sh build
+
+  unit:
+    desc: Hermetic suite across modules — gofmt + vet + go test -race
+    cmds:
+      - ./scripts/ci/test-all.sh unit

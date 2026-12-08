@@ -1,0 +1,6 @@
+=== migration gate (new home) ===
+vet=0
+--- PASS: TestRequestKeyStable (0.00s)
+--- PASS: TestJobKeyStable (0.00s)
+--- PASS: TestInputValidation (0.00s)
+ok  	github.com/PithomLabs/miniapps/golden-summarizer	1.012s
