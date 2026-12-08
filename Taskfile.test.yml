@@ -1,0 +1,15 @@
+version: "3"
+
+tasks:
+  build:
+    desc: Compile all packages (binaries to temp dir; repo stays clean)
+    cmds:
+      - mkdir -p /tmp/miniapps-build
+      - go build -o /tmp/miniapps-build/ ./...
+
+  unit:
+    desc: Hermetic suite — gofmt + vet + go test -race (no Docker/Neon/Fly)
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - go test ./... -race -count=1

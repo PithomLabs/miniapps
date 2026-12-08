@@ -1,0 +1,12 @@
+version: "3"
+
+includes:
+  test: ./Taskfile.test.yml
+  evidence: ./Taskfile.evidence.yml
+# Later phases add: dev, db, slack, fly, neon (P2+ owns those surfaces).
+
+tasks:
+  default:
+    desc: List all tasks
+    cmds:
+      - task --list

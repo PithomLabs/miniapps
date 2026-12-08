@@ -1,0 +1,74 @@
+# Miniapps CI (P1-now subset of A-19; Docker integration lane arrives with P2's
+# first DB suite). All actions SHA-pinned. Humans run the same gates via Taskfile.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.27"
+      - uses: arduino/setup-task@b91d5d2c96a56797b48ac1e0e89220bf64044611 # v2
+      - name: gofmt clean
+        run: test -z "$(gofmt -l .)"
+      - name: build
+        run: task build
+
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.27"
+      - name: vet
+        run: go vet ./...
+      - name: single root module, no replaces
+        run: |
+          test "$(find . -name go.mod -not -path './.git/*' | wc -l)" -eq 1
+          ! grep -q '^replace' go.mod
+      - name: no internal imports, no shadow forks
+        run: |
+          ! grep -rn 'miniapp-studio/internal\|miniapp-studio-ui/internal' --include='*.go' .
+          ! grep -rn 'third_party/miniapp-studio\|third_party/sdk' --include='*.go' --include='go.mod' .
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.27"
+      - uses: arduino/setup-task@b91d5d2c96a56797b48ac1e0e89220bf64044611 # v2
+      - name: hermetic suite
+        run: task test:unit
+
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: tracker integrity
+        run: python3 scripts/ci/tracker-check.py
+      - name: secret scan (allowlisted synthetics only)
+        run: |
+          touch scripts/ci/secret-allowlist.txt
+          ! grep -rnE 'BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|xox[bap]-|FlyV1 |gh[pousr]_' \
+            --exclude-dir=.git --exclude='secret-allowlist.txt' . \
+            | grep -vFf scripts/ci/secret-allowlist.txt
+
+  evidence:
+    runs-on: ubuntu-latest
+    needs: [build, guard, unit, policy]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evidence
+          path: plans/evidence/
