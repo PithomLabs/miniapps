@@ -5,6 +5,8 @@ request, start the producer) plus the provider summarization
 Job registration (durable execution arrives with the Phase 3
 runtime; admission, derivation, and unit proofs run today).
 
-The Studio SDK is consumed as the pinned module version recorded in the root
-`go.mod` (`sdk v0.1.3` at migration time; see P0-3 matrix + G5 record). No vendored
-copy: `third_party/` shadow forks are forbidden by CI (A-03).
+Self-contained module: the Studio SDK is path-pinned to `./third_party/sdk`
+(the `require` version in `go.mod` names the pinned upstream; CI's drift gate
+proves the mirror byte-identical to it). Path-pinning (not vendoring-through-
+network) is required because Studio's sandbox validation builds each Miniapp
+tree offline (`GOPROXY=off`). See the nested-modules allowlist + D-P1-02 evidence.
