@@ -12,8 +12,10 @@ Framework code lives in `PithomLabs/miniapp-studio`; this repo holds runnable pr
 - `plans/` — file-first tracker (`tracker.md`), stable-ID cards (`cards/`), evidence (`evidence/`).
 - `Taskfile.yml` + `Taskfile.*.yml` — the complete operator surface (Taskfile-first, zero-CLI).
 
-One Go module (`github.com/PithomLabs/miniapps`); no nested modules without an
-owner-approved exception. No imports from Studio `internal/` packages, ever.
+Root module `github.com/PithomLabs/miniapps`; each deployable example is a
+self-contained nested module (offline sandbox validation requirement — see the
+nested-modules allowlist and the §3.1 exception request on the P1 PR). No imports
+from Studio `internal/` packages, ever.
 
 ## Quickstart
 

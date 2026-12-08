@@ -2,14 +2,11 @@ version: "3"
 
 tasks:
   build:
-    desc: Compile all packages (binaries to temp dir; repo stays clean)
+    desc: Compile root + allowlisted nested modules (binaries to temp dir)
     cmds:
-      - mkdir -p /tmp/miniapps-build
-      - go build -o /tmp/miniapps-build/ ./...
+      - ./scripts/ci/test-all.sh build
 
   unit:
-    desc: Hermetic suite — gofmt + vet + go test -race (no Docker/Neon/Fly)
+    desc: Hermetic suite across modules — gofmt + vet + go test -race
     cmds:
-      - test -z "$(gofmt -l .)"
-      - go vet ./...
-      - go test ./... -race -count=1
+      - ./scripts/ci/test-all.sh unit

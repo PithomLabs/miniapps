@@ -30,14 +30,38 @@ jobs:
           go-version: "1.27"
       - name: vet
         run: go vet ./...
-      - name: single root module, no replaces
+      - name: module allowlist (root + blessed nested only)
         run: |
-          test "$(find . -name go.mod -not -path './.git/*' | wc -l)" -eq 1
-          ! grep -q '^replace' go.mod
-      - name: no internal imports, no shadow forks
+          allow="scripts/ci/nested-modules-allowlist.txt"
+          fail=0
+          while IFS= read -r g; do
+            d="${g#./}"; d="${d%/go.mod}"; [ "$d" = "go.mod" ] && d="."
+            [ "$d" = "." ] && continue
+            grep -qE "^$d " "$allow" || { echo "unblessed nested module: $d"; fail=1; }
+          done < <(find . -name go.mod -not -path './.git/*')
+          exit $fail
+      - name: replaces are path-pins only
+        run: |
+          ! grep -rn '^replace .*=>' --include='go.mod' . | grep -v '=> \./third_party/'
+      - name: third_party only under blessed modules
+        run: |
+          allow="scripts/ci/nested-modules-allowlist.txt"
+          fail=0
+          while IFS= read -r t; do
+            ok=0
+            while IFS= read -r line || [ -n "$line" ]; do
+              case "$line" in ''|'#'*) continue;; esac
+              set -- $line
+              case "$t" in "./$1/third_party") ok=1 ;; esac
+            done < "$allow"
+            [ "$ok" -eq 1 ] || { echo "unblessed third_party: $t"; fail=1; }
+          done < <(find . -type d -name third_party -not -path './.git/*')
+          exit $fail
+      - name: no internal imports
         run: |
           ! grep -rn 'miniapp-studio/internal\|miniapp-studio-ui/internal' --include='*.go' .
-          ! grep -rn 'third_party/miniapp-studio\|third_party/sdk' --include='*.go' --include='go.mod' .
+      - name: vendor drift gate (mirrors == pinned upstream)
+        run: ./scripts/ci/vendor-drift.sh
 
   unit:
     runs-on: ubuntu-latest

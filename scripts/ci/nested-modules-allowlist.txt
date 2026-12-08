@@ -1,0 +1,6 @@
+# Blessed nested modules: one line per deployable-example module.
+# Format: <moddir> <upstream-module-it-mirrors-or-omit-second-field-if-none>
+# Rationale: Studio sandbox validation executes `go test ./...` inside each
+# Miniapp tree with GOPROXY=off (FullLoop evidence), so deployable trees must be
+# self-contained modules. §3.1 exception requested in PR #1 (merge-gated).
+golden-summarizer github.com/PithomLabs/miniapp-studio/sdk

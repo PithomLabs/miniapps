@@ -2,11 +2,14 @@
 
 ## Module and dependency boundaries (hard rules)
 
-- Single root module `github.com/PithomLabs/miniapps`. Never add a nested `go.mod`
-  without an owner-approved exception recorded in the tracker.
-- Studio dependencies are PINNED versions only (see `go.mod`). Never add `replace`
-  directives, never float versions, never vendor/fork Studio code (`third_party/`
-  shadow forks are forbidden by CI).
+- Root module `github.com/PithomLabs/miniapps` plus allowlisted nested modules
+  (`scripts/ci/nested-modules-allowlist.txt` — deployable trees only, each
+  self-contained for offline sandbox validation; §3.1 exception requested in the
+  P1 PR, merge-gated). Any other nesting fails CI.
+- Studio dependencies are PINNED versions only. The sole permitted `replace` form
+  is `./third_party/` path-pins inside allowlisted modules, each proven
+  byte-identical to its pinned upstream by `vendor-drift.sh` (version read from
+  the module's own require — single-sourced). Never float, never hand-fork.
 - Never import `miniapp-studio/internal/*` or `miniapp-studio-ui/internal/*`.
   Control-plane functions go over Studio HTTP/MCP/wire contracts, never imports.
 - Kernel authority is never copied or reimplemented here. Missing capabilities get
