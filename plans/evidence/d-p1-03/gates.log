@@ -1,0 +1,6 @@
+=== guard + policy ===
+single-gomod=0
+no-replace=0
+no-internal=0
+tracker:check PASS (4 cards)
+tracker=0
