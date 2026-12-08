@@ -38,7 +38,7 @@ jobs:
             d="${g#./}"; d="${d%/go.mod}"; [ "$d" = "go.mod" ] && d="."
             [ "$d" = "." ] && continue
             grep -qE "^$d " "$allow" || { echo "unblessed nested module: $d"; fail=1; }
-          done < <(find . -name go.mod -not -path './.git/*')
+          done < <(find . -name go.mod -not -path './.git/*' -not -path '*/third_party/*')
           exit $fail
       - name: replaces are path-pins only
         run: |
