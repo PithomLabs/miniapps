@@ -78,8 +78,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: tracker integrity
-        run: python3 scripts/ci/tracker-check.py
+      - uses: arduino/setup-task@b91d5d2c96a56797b48ac1e0e89220bf64044611 # v2
+      - name: evidence integrity (tracker + structure)
+        run: task evidence:collect
       - name: secret scan (allowlisted synthetics only)
         run: |
           touch scripts/ci/secret-allowlist.txt

@@ -8,9 +8,15 @@ Framework code lives in `PithomLabs/miniapp-studio`; this repo holds runnable pr
 
 - `golden-summarizer/` — Class A/B golden reference (document summarizer).
 - `mom_n_pop/`, `mom-n-pop/` — arrive via the approved migration (G7-gated rows pending).
-- `distance/` — arrives in later phases (P2+).
+- `distance-agent-2a/` — Role 2a definition + planning (scaffolding: README + `plans/`; implementation in its authorized phase).
+- `distance-agent-2b-ui/` — Role 2b + UI definition (scaffolding: README only; implementation in its authorized phase).
+- `contracts/` — shared cross-role contract boundary (scaffolding: README only; contract files in their authorized phases).
 - `plans/` — file-first tracker (`tracker.md`), stable-ID cards (`cards/`), evidence (`evidence/`).
 - `Taskfile.yml` + `Taskfile.*.yml` — the complete operator surface (Taskfile-first, zero-CLI).
+
+Structural scaffolding (READMEs, planning) is tracked explicitly so its presence is
+verifiable; it must never be mistaken for implemented functionality. Each role README
+states what exists today (documentation) versus what its authorized phases will add.
 
 Root module `github.com/PithomLabs/miniapps`; each deployable example is a
 self-contained nested module (offline sandbox validation requirement — see the

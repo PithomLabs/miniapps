@@ -2,9 +2,10 @@ version: "3"
 
 tasks:
   collect:
-    desc: Verify evidence index (tracker integrity + manifest presence)
+    desc: Verify evidence index (tracker integrity + repository structure)
     cmds:
       - python3 scripts/ci/tracker-check.py
+      - ./scripts/ci/structure-check.sh
 
   check:
     desc: Alias for evidence integrity gate
