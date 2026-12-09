@@ -2,6 +2,14 @@
 # root; trailing / = directory. Presence-enforced by structure-check.sh (additive
 # files never fail it). Extend this file when new structural paths are added.
 go.mod
+mom_n_pop/
+mom_n_pop/go.mod
+mom-n-pop/
+mom-n-pop/go.mod
+mom_n_pop_specbuild/
+mom_n_pop_specbuild/go.mod
+Taskfile.mompop.yml
+scripts/runtime/test-db.sh
 distance-agent-2a/README.md
 distance-agent-2a/plans/
 distance-agent-2b-ui/README.md

@@ -1,0 +1,1 @@
+{"capabilities":[{"id":"property-pricing","title":"Property pricing","uses":["trigger:manual"]},{"id":"draft-estimate-record","title":"Draft estimate record","uses":["trigger:manual"]}],"workflows":[{"id":"price_estimate","steps":[{"kind":"finish","message":"draft estimate with line items and range recorded"}]}]}

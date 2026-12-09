@@ -1,0 +1,13 @@
+-- P7-REM-M06: drop the dead miniapp_job_intake.status
+-- column. It was never written past its 'pending' default
+-- (verified zero writers) while comments described worker
+-- transitions that never existed. The authoritative lifecycle
+-- is: intake-row existence (Start convergence via PK) +
+-- River uniqueness (exactly-one delivery) + result records
+-- (command_results / markers / journal outcomes) — no second
+-- claim mechanism is invented here.
+--
+-- M-06 correction (record): the 000002 header ("the B1 worker
+-- claims and transitions it") is checksum-immutable and stands
+-- unedited; THIS header is the corrected record.
+ALTER TABLE miniapp_job_intake DROP COLUMN IF EXISTS status;

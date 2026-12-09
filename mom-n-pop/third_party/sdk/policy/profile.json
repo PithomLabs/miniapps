@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "class_a_tx_default": 30000000000,
+  "class_a_tx_max": 300000000000,
+  "class_a_statement_max": 10000000000,
+  "class_a_lock_max": 5000000000,
+  "max_result_bytes": 1048576,
+  "tombstone_retain_days": 90
+}

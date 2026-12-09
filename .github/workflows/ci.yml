@@ -37,12 +37,12 @@ jobs:
           while IFS= read -r g; do
             d="${g#./}"; d="${d%/go.mod}"; [ "$d" = "go.mod" ] && d="."
             [ "$d" = "." ] && continue
-            grep -qE "^$d " "$allow" || { echo "unblessed nested module: $d"; fail=1; }
+            grep -qE "^$d( |$)" "$allow" || { echo "unblessed nested module: $d"; fail=1; }
           done < <(find . -name go.mod -not -path './.git/*' -not -path '*/third_party/*')
           exit $fail
       - name: replaces are path-pins only
         run: |
-          ! grep -rn '^replace .*=>' --include='go.mod' . | grep -v '=> \./third_party/'
+          ! grep -rn '^replace .*=>' --include='go.mod' --exclude-dir=third_party . | grep -v '=> \./third_party/'
       - name: third_party only under blessed modules
         run: |
           allow="scripts/ci/nested-modules-allowlist.txt"
@@ -62,6 +62,17 @@ jobs:
           ! grep -rn 'miniapp-studio/internal\|miniapp-studio-ui/internal' --include='*.go' .
       - name: vendor drift gate (mirrors == pinned upstream)
         run: ./scripts/ci/vendor-drift.sh
+      - name: DSN-path guard (audited pool sites only)
+        run: ./scripts/ci/dsn-guard.sh
+      - name: spec-importer guard (specbuild only)
+        run: ./scripts/ci/spec-guard.sh
+      - name: taskfile wiring (countcheck pins + command spelling)
+        run: |
+          grep -q 'countcheck.py --label mompop' Taskfile.mompop.yml
+          grep -q -- '--expect-pass ' Taskfile.mompop.yml
+          grep -q -- '--expect-skip ' Taskfile.mompop.yml
+          grep -q -- '--expect-pkskip ' Taskfile.mompop.yml
+          ! grep -qE '^\s*-\s+cmd -v( |$)' Taskfile.mompop.yml Taskfile.yml Taskfile.test.yml Taskfile.evidence.yml
 
   unit:
     runs-on: ubuntu-latest

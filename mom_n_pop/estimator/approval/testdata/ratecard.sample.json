@@ -1,0 +1,44 @@
+{
+  "_comment": "SAMPLE ONLY — the SKILL's EXAMPLE numbers transcribed to cents. Structure ported; values illustrative. Operator replaces with the real rate card.",
+  "regions": {
+    "standard": {"label": "Standard Region", "counties": ["SAMPLE-COUNTY-1"]},
+    "premium": {"label": "Premium Region", "counties": ["SAMPLE-PREMIUM-1"]}
+  },
+  "rescomm": {
+    "standard": {
+      "tiers": [
+        {"max_sqft": 1000, "rate_cents": 155, "minimum_cents": 120000, "cigarette_ext_cents": 35000},
+        {"max_sqft": 1500, "rate_cents": 130, "minimum_cents": 0, "cigarette_ext_cents": 45000},
+        {"max_sqft": 2500, "rate_cents": 125, "minimum_cents": 0, "cigarette_ext_cents": 55000},
+        {"max_sqft": 5000, "rate_cents": 120, "minimum_cents": 0, "cigarette_ext_cents": 65000},
+        {"max_sqft": 10000, "rate_cents": 115, "minimum_cents": 0, "cigarette_ext_cents": 75000},
+        {"max_sqft": 999999, "rate_cents": 110, "minimum_cents": 0, "cigarette_ext_cents": 85000}
+      ],
+      "addons": {"pet_trauma_per_sqft_cents": 35, "surface_defense_per_sqft_cents": 35, "high_rise_flat_cents": 35000}
+    },
+    "premium": {
+      "tiers": [
+        {"max_sqft": 1500, "rate_cents": 170, "minimum_cents": 150000, "cigarette_ext_cents": 45000},
+        {"max_sqft": 2500, "rate_cents": 155, "minimum_cents": 0, "cigarette_ext_cents": 55000},
+        {"max_sqft": 5000, "rate_cents": 150, "minimum_cents": 0, "cigarette_ext_cents": 65000},
+        {"max_sqft": 10000, "rate_cents": 145, "minimum_cents": 0, "cigarette_ext_cents": 75000},
+        {"max_sqft": 999999, "rate_cents": 140, "minimum_cents": 0, "cigarette_ext_cents": 85000}
+      ],
+      "addons": {"pet_trauma_per_sqft_cents": 35, "surface_defense_per_sqft_cents": 35, "high_rise_flat_cents": 35000}
+    }
+  },
+  "apartments": {
+    "standard": {
+      "rates": {"1_bed": 90000, "2_bed": 100000, "3_bed": 110000},
+      "addons": {"pet_trauma_flat_cents": 15000, "surface_defense_flat_cents": 10000, "cigarette_ext_flat_cents": 15000}
+    },
+    "premium": {
+      "rates": {"1_bed": 90000, "2_bed": 100000, "3_bed": 110000},
+      "surcharge_flat_cents": 50000,
+      "addons": {"pet_trauma_flat_cents": 15000, "surface_defense_flat_cents": 10000, "cigarette_ext_flat_cents": 15000}
+    }
+  },
+  "estimate_number_prefix": "EST",
+  "estimate_valid_days": 30,
+  "range_bps": 1500
+}

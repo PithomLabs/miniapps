@@ -31,7 +31,7 @@ while IFS= read -r g; do
   d="${g#./}"; d="${d%/go.mod}"; [ "$d" = "go.mod" ] && d="."
   [ "$d" = "." ] && continue
   case "$d" in */third_party/*) continue ;; esac
-  grep -qE "^$d " "$ALLOW" || { echo "structure: unblessed nested module: $d"; fail=1; }
+  grep -qE "^$d( |$)" "$ALLOW" || { echo "structure: unblessed nested module: $d"; fail=1; }
 done < <(cd "$ROOT" && find . -name go.mod -not -path './.git/*')
 
 [ "$fail" -eq 0 ] && echo "structure-check: PASS" || echo "structure-check: FAIL"

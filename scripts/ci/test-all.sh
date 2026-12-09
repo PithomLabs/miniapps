@@ -15,7 +15,13 @@ while IFS= read -r line || [ -n "$line" ]; do
   set -- $line; mods+=("$1")
 done < "$ALLOW"
 
-has_go() { find "$1" -maxdepth 1 -name '*.go' | grep -q .; }
+# has_go: true iff the module has buildable packages. Uses `go list`
+# (module-aware: nested modules and third_party mirrors excluded by
+# the tool itself) so test-only roots and subdir-only trees are covered.
+has_go() { (cd "$1" && go list ./... 2>/dev/null | grep -q .); }
+# has_main: true iff the module has a main package (build -o needs one;
+# test-only roots like scripts/ skip the build action, not the unit action).
+has_main() { (cd "$1" && go list -f '{{.Name}}' ./... 2>/dev/null | grep -qx 'main'); }
 
 fail=0
 if [ "$ACTION" = "unit" ]; then
@@ -32,6 +38,7 @@ for m in "${mods[@]}"; do
     (cd "$d" && go vet ./...) || fail=1
     (cd "$d" && go test ./... -race -count=1) || fail=1
   else
+    if ! has_main "$d"; then echo "$m: no main package, skipped"; continue; fi
     out="$BUILDROOT/$(echo "$m" | tr '/' '_')"
     mkdir -p "$out" && (cd "$d" && go build -o "$out/" ./...) || fail=1
   fi

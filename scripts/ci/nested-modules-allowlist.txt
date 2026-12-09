@@ -1,6 +1,10 @@
 # Blessed nested modules: one line per deployable-example module.
-# Format: <moddir> <upstream-module-it-mirrors-or-omit-second-field-if-none>
+# Format v2: <moddir> [<up1[,up2,...]>] — comma-separated drift mirrors, no
+# spaces; bare moddir = tested but mirrorless (drift skips, never fails).
 # Rationale: Studio sandbox validation executes `go test ./...` inside each
 # Miniapp tree with GOPROXY=off (FullLoop evidence), so deployable trees must be
-# self-contained modules. §3.1 exception requested in PR #1 (merge-gated).
+# self-contained modules. §3.1 exception granted with G2 (P0 exit).
 golden-summarizer github.com/PithomLabs/miniapp-studio/sdk
+mom_n_pop github.com/PithomLabs/miniapp-studio/kernel,github.com/PithomLabs/miniapp-studio/t1
+mom-n-pop github.com/PithomLabs/miniapp-studio/kernel,github.com/PithomLabs/miniapp-studio/t1,github.com/PithomLabs/miniapp-studio/runtime,github.com/PithomLabs/miniapp-studio/sdk
+mom_n_pop_specbuild
