@@ -7,6 +7,8 @@
 # Fails closed.
 # Upstream is fetched through a throwaway module so path-replaces in the
 # consuming module can never shadow the download. Fails closed.
+# `.gitmirror-keep` placeholders preserve otherwise-empty mirror dirs
+# (upstream holds only excluded files there); excluded from comparison.
 # Allowlist format v2: "<moddir> <up1[,up2,...]>" (comma-separated mirrors,
 # no spaces); a bare moddir (no second field) is skipped, not failed.
 set -uo pipefail
@@ -27,7 +29,7 @@ check_mirror() {
   esc="$(printf '%s' "$up" | sed 's/\([A-Z]\)/!\L\1/g')"
   cache="$(go env GOMODCACHE)/$esc@$ver"
   [ -d "$cache" ] || { echo "$mod: cannot download $up@$ver: $dlerr"; return 1; }
-  if out=$(diff -r -x '*_test.go' -x 'DESIGN.md' -x 'LICENSE*' "$cache/" "$vend/" 2>&1); then
+  if out=$(diff -r -x '*_test.go' -x 'DESIGN.md' -x 'LICENSE*' -x '.gitmirror-keep' "$cache/" "$vend/" 2>&1); then
     echo "$mod: $base@$ver IDENTICAL"
   else
     echo "$mod: $base DRIFTED from $up@$ver"

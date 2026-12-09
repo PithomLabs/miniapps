@@ -1,0 +1,5 @@
+# Intentionally ships empty: upstream holds only drift-excluded files
+# (tests/docs) in this directory. Git tracks no empty dirs, so this
+# placeholder preserves the directory shape the drift gate compares.
+# If upstream adds production files here, drift fails loudly (refresh
+# the mirror then). See scripts/ci/vendor-drift.sh.
