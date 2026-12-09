@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
+	"github.com/PithomLabs/miniapps/distance/core/digests"
 	"github.com/PithomLabs/miniapps/distance/core/jobs"
 	"github.com/PithomLabs/miniapps/distance/db/machine"
 	"github.com/PithomLabs/miniapps/distance/db/store"
@@ -134,6 +135,33 @@ func (c *Core) Accept(ctx context.Context, in Inbound) (*Acceptance, error) {
 	}
 	snap := []byte(fmt.Sprintf(`{"ledger":%q,"conversation":%q}`, ledgerID, convID))
 	if _, err := s.CreateAgentRun(ctx, in.TenantID, runID, convID, gen, snap); err != nil {
+		return nil, err
+	}
+	// P5 digest pin + snapshot (same tx; §7-minimal P4 touch).
+	// Conversations without pins adopt the versioned corpus defaults
+	// (pack rows ensured idempotently first), so every dispatched run
+	// snapshots usable digests; `locked` holds the conv lock for this
+	// tx, so nothing here races a concurrent pin.
+	// P5 digest pin + snapshot (same tx; §7-minimal P4 touch):
+	// unpinned conversations adopt the versioned corpus defaults and
+	// the run snapshots the final pins. `locked` holds the conv lock
+	// for this tx, so nothing here races a concurrent pin.
+	defPol, defKb, defPolRef, defKbRef, defVer, err := digests.DefaultPins()
+	if err != nil {
+		return nil, err
+	}
+	polID, err := store.NewID("pb")
+	if err != nil {
+		return nil, err
+	}
+	kbID, err := store.NewID("kp")
+	if err != nil {
+		return nil, err
+	}
+	pins := store.DigestPins{Policy: defPol, Knowledge: defKb,
+		PolicyRef: defPolRef, KnowledgeRef: defKbRef,
+		PolicyID: polID, KnowledgeID: kbID, Version: defVer}
+	if err := s.PinDefaultsAndSnapshot(ctx, in.TenantID, convID, runID, pins); err != nil {
 		return nil, err
 	}
 	// Run-start envelope reservation (D-P4-06): the run's ledger caps

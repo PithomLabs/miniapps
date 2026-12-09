@@ -77,3 +77,4 @@ Current phase row amendments (the table above keeps its P0-era text):
 | P4 | ACTIVE (owner GO 2026-12-09) | branch `distance/p4-core-durability`; cards D-P4-01..08 |
 | P4 | SUPERSEDED: merged via PR #6 | merge `980a959`; report + remediation + booking-fencing evidence in `plans/evidence/d-p4-08/` |
 | P5 | ACTIVE (owner GO 2026-12-09, prompt5) | branch `distance/p5-agent-runtime`; cards D-P5-01..08; P6–P13 unauthorized |
+| P5 | D-P5-01..02 done 2026-12-09 | arch + Core agent-service API green (evidence `plans/evidence/d-p5-02/`); D-P5-03 next |

@@ -141,3 +141,4 @@ The ultimate goal is not merely to build a chatbot. It is to demonstrate that Mi
 - P5 (Role 2a agent runtime) is the current authorized phase on branch `distance/p5-agent-runtime`; cards D-P5-01..08.
 - P6–P13 remain unauthorized. API v3/AP1 is the platform direction with honest per-surface mapping; the carried AP1-B1 Gate 1 booking-state gap stands (no v3 booking persistence/readback).
 - G3b live Connector facts remain an owner-controlled prerequisite (live legs OWNER ACTION).
+- D-P5-02 done 2026-12-09: Core agent-service API (claims, checkpoint, proposals, digests, availability) with 21-test API battery + critical lost-response replay proof; evidence in `plans/evidence/d-p5-02/`.

@@ -82,7 +82,7 @@ func TestLatestAvailableFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != 15 {
-		t.Fatalf("latest=%d, want 15 (+ P4 effect subjects)", v)
+	if v != 18 {
+		t.Fatalf("latest=%d, want 18 (+ P5 agent claims/digests/checkpoint)", v)
 	}
 }

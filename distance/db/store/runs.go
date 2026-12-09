@@ -7,7 +7,10 @@ import (
 
 // AgentRun is the run lifecycle row (A-12). Status vocabulary is owned
 // by P4 (Run* constants in core.go); LeaseUntil/Deadline are P4
-// sweepable lease columns (nil = none).
+// sweepable lease columns (nil = none). PolicyDigest/KnowledgeDigest
+// are the P5 pinned digests snapshotted at creation (nil = never
+// snapshotted: legacy rows, undrainable by the agent; empty string =
+// explicitly no pack at creation).
 type AgentRun struct {
 	ID                string
 	TenantID          string
@@ -19,6 +22,8 @@ type AgentRun struct {
 	StopReason        string
 	LeaseUntil        *time.Time
 	Deadline          *time.Time
+	PolicyDigest      *string
+	KnowledgeDigest   *string
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -89,16 +94,38 @@ func (s *Store) classifyRunWrite(ctx context.Context, tenantID, runID string) er
 	return s.classifyConvWrite(ctx, tenantID, r.ConversationID)
 }
 
+// LockAgentRun reads one run holding the row lock (FOR UPDATE).
+// Tx-only: serializes per-run sequences (turn numbering) and
+// read-modify-write cycles against concurrent holders.
+func (s *Store) LockAgentRun(ctx context.Context, tenantID, id string) (*AgentRun, error) {
+	r := &AgentRun{}
+	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id,
+		generation_at_start, status, budget_snapshot, usage, stop_reason,
+		lease_until, deadline, policy_digest, knowledge_digest,
+		created_at, updated_at FROM agent_runs
+		WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, id, tenantID).Scan(
+		&r.ID, &r.TenantID, &r.ConversationID, &r.GenerationAtStart,
+		&r.Status, &r.BudgetSnapshot, &r.Usage, &r.StopReason,
+		&r.LeaseUntil, &r.Deadline, &r.PolicyDigest, &r.KnowledgeDigest,
+		&r.CreatedAt, &r.UpdatedAt)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return r, nil
+}
+
 // GetAgentRun reads one run; cross-tenant is NotFound.
 func (s *Store) GetAgentRun(ctx context.Context, tenantID, id string) (*AgentRun, error) {
 	r := &AgentRun{}
 	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id,
 		generation_at_start, status, budget_snapshot, usage, stop_reason,
-		lease_until, deadline, created_at, updated_at FROM agent_runs
+		lease_until, deadline, policy_digest, knowledge_digest,
+		created_at, updated_at FROM agent_runs
 		WHERE id = $1 AND tenant_id = $2`, id, tenantID).Scan(
 		&r.ID, &r.TenantID, &r.ConversationID, &r.GenerationAtStart,
 		&r.Status, &r.BudgetSnapshot, &r.Usage, &r.StopReason,
-		&r.LeaseUntil, &r.Deadline, &r.CreatedAt, &r.UpdatedAt)
+		&r.LeaseUntil, &r.Deadline, &r.PolicyDigest, &r.KnowledgeDigest,
+		&r.CreatedAt, &r.UpdatedAt)
 	if err != nil {
 		return nil, notFound(err)
 	}

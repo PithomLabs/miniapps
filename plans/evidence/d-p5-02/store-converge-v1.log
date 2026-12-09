@@ -1,0 +1,11 @@
+=== cmd: convergent store tests (D-P5-02: EnsureEffect/RecordToolOutcome/RecordRunEventApplied/EnsureReceipt/OpenTurn-calls)
+=== via: ./scripts/runtime/test-db.sh . DISTANCE_TEST_DATABASE_URL -run <store-battery> -count=1 -v (disposable Docker PG18, -race, reaped after)
+=== base: 66d21b0 distance/p5-agent-runtime (uncommitted D-P5-02)
+=== date: 2026-12-09T13:23:08Z
+--- PASS: TestOpenTurnAssignsStableIDs (0.51s)
+--- PASS: TestEnsureEffectConvergent (0.02s)
+--- PASS: TestRecordToolOutcomeFirstWins (0.02s)
+--- PASS: TestRecordRunEventAppliedIdempotent (0.02s)
+--- PASS: TestEnsureReceiptIdempotent (0.02s)
+--- PASS: TestOpenTurnCallsConflict (0.02s)
+=== exit: 0

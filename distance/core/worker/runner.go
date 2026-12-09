@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
+	"github.com/PithomLabs/miniapps/distance/core/digests"
 	"github.com/PithomLabs/miniapps/distance/core/jobs"
 	"github.com/PithomLabs/miniapps/distance/db/store"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -89,7 +90,41 @@ func ReplayDeadRun(ctx context.Context, d *Deps, auth t1river.TenantAuth, tenant
 	if err != nil {
 		return "", err
 	}
-	if _, err := d.Store.CreateAgentRun(ctx, tenant, next, conv.ID, conv.Generation, rn.BudgetSnapshot); err != nil {
+	// P5 digest snapshot in the creation tx (§7-minimal P4 touch):
+	// the successor pins current digests atomically with its row.
+	// Enqueue stays outside, exactly as before.
+	tx, err := d.Pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	s := d.Store.WithTx(tx)
+	locked, err := s.LockConversation(ctx, tenant, conv.ID)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.CreateAgentRun(ctx, tenant, next, conv.ID, locked.Generation, rn.BudgetSnapshot); err != nil {
+		return "", err
+	}
+	defPol, defKb, defPolRef, defKbRef, defVer, err := digests.DefaultPins()
+	if err != nil {
+		return "", err
+	}
+	polID, err := store.NewID("pb")
+	if err != nil {
+		return "", err
+	}
+	kbID, err := store.NewID("kp")
+	if err != nil {
+		return "", err
+	}
+	pins := store.DigestPins{Policy: defPol, Knowledge: defKb,
+		PolicyRef: defPolRef, KnowledgeRef: defKbRef,
+		PolicyID: polID, KnowledgeID: kbID, Version: defVer}
+	if err := s.PinDefaultsAndSnapshot(ctx, tenant, conv.ID, next, pins); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
 	args := &jobs.DispatchArgs{
