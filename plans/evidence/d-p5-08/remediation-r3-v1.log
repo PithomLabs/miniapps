@@ -1,0 +1,15 @@
+=== cmd: R3 runtime wiring proof (rewritten lifecycle drills + agent-role e2e: real processes, real PG18, DSN stripped)
+=== via: ./scripts/runtime/test-db.sh ./distance/local/ DISTANCE_TEST_DATABASE_URL -run TestLifecycle -v (disposable Docker PG18, -race, reaped after)
+=== base: 50bd6b6 distance/p5-agent-runtime
+=== date: 2026-12-09T22:04:38Z
+=== RUN   TestLifecycleAgentRoleE2E
+--- PASS: TestLifecycleAgentRoleE2E (1.64s)
+=== RUN   TestLifecycleKillRestart
+    lifecycle_test.go:164: killed core reaped clean
+--- PASS: TestLifecycleKillRestart (0.86s)
+=== RUN   TestLifecycleSupervisorStopsClean
+--- PASS: TestLifecycleSupervisorStopsClean (0.80s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/local	4.321s
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+=== exit: 0

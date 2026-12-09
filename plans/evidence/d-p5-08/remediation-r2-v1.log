@@ -1,0 +1,14 @@
+=== cmd: R2 canonical-hash replay proof (noncanonical live replay + canonical unit)
+=== via: ./scripts/runtime/test-db.sh <pkg> DISTANCE_TEST_DATABASE_URL -run <test> -v (disposable Docker PG18, -race, reaped after)
+=== base: 50bd6b6 distance/p5-agent-runtime
+=== date: 2026-12-09T22:04:15Z
+=== RUN   TestCriticalReplayNoncanonicalInput
+--- PASS: TestCriticalReplayNoncanonicalInput (0.60s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/agentapi	1.619s
+---
+=== RUN   TestCheckToolContentCanonical
+--- PASS: TestCheckToolContentCanonical (0.54s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.554s
+=== exit: 0

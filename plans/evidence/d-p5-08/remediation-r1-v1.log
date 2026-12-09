@@ -1,0 +1,9 @@
+=== cmd: R1 terminal-run revocation battery (finish revokes agency; finish retry converges)
+=== via: ./scripts/runtime/test-db.sh ./distance/core/agentapi/ DISTANCE_TEST_DATABASE_URL -run TestFinishRevokesAgency -v (disposable Docker PG18, -race, reaped after)
+=== base: 50bd6b6 distance/p5-agent-runtime
+=== date: 2026-12-09T22:04:07Z
+=== RUN   TestFinishRevokesAgency
+--- PASS: TestFinishRevokesAgency (0.58s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/agentapi	1.596s
+=== exit: 0

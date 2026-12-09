@@ -285,3 +285,45 @@ protection respected (no self-approve, no force-push, no
 - PR: #7 https://github.com/PithomLabs/miniapps/pull/7 (opened from
   `0eb9b41`; URL recorded here + roadmap/progress by follow-up).
 - STOP: unmerged. P6 not started (no authorization).
+
+## 11. Remediation addendum (owner review R1–R4)
+
+Owner found four structural blockers on PR #7 at `85325bc`
+(finish authorization, replay hashing, missing runtime wiring,
+drain lock order; GitHub review post refused HTTP 403, decision
+recorded out-of-band). All four remediated in `50bd6b6`
+(`fix(p5): remediate owner review R1-R4`), 19 files, zero new
+dependencies (`git diff 85325bc..50bd6b6 -- go.mod go.sum` →
+empty; v1 untouched):
+
+- R1 (fencing): `checkFencing` gates on `RUNNING` status —
+  terminal runs refuse every ordinary operation including
+  reads; finish retries converge via `verifyLockedForFinish`
+  (claim + generation + state, no status gate).
+  Proof: `TestFinishRevokesAgency` (`remediation-r1-v1.log`).
+- R2 (replay): `OpenTurn` + `CheckToolContent` hash canonical
+  JSON (JSONB normalizes stored input; raw bytes
+  false-conflicted). Proof: live noncanonical multi-field
+  lost-response replay → original effect + receipt, exactly
+  one booking + one provider Confirm
+  (`remediation-r2-v1.log`).
+- R3 (runtime): Core role mounts the agent API (bootstrap from
+  `DISTANCE_AGENT_BOOTSTRAP`); agent role is a DB-free one-shot
+  launcher (no port, no DSN, exit-code propagation); `--all`
+  supervises ui + core; `local.New` refuses the agent role;
+  D-P5-06 contradiction resolved (wiring IS P5; redrain policy
+  stays separate). Proof: `TestLifecycleAgentRoleE2E` — real
+  processes, real PG18, DSN stripped — plus rewritten
+  lifecycle drills (`remediation-r3-v1.log`).
+- R4 (drain): lock-free candidate selection + per-candidate
+  conv → run → claim `SKIP LOCKED` transactions
+  (`TryClaimCandidate`); atomic reclaim-iff-expired upsert;
+  exhaustion 404s uniformly. Proof: drain battery +
+  reclaim-vs-write stress + lock-order pair
+  (`remediation-r4-v1.log`).
+
+All four legs green on `50bd6b6` (disposable Docker PG18,
+`-race`). v1 diff `980a959..HEAD` still empty (verified at
+push). Full local gates + fresh per-commit validation below;
+PR CI verdict recorded by follow-up. Still unmerged; P6
+remains unauthorized.
