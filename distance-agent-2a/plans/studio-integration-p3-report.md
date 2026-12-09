@@ -151,3 +151,56 @@ files nowhere (000001 precedent + A-12).
   `worktrees/studio-main-verify/` (@ `b50ae165`).
 - Canonical checkouts (owner-owned; report-only throughout):
   `miniapps/`, `miniapp-studio/`.
+
+---
+
+## Addendum — P2+P3 publication (PR #4, merged 2026-12-09)
+
+This section appends the publication record. Everything above stands
+as the original acceptance evidence.
+
+| Fact | Value |
+|---|---|
+| PR | `https://github.com/PithomLabs/miniapps/pull/4` — Publish accepted Distance P2 + P3 |
+| Base | `fed0cc0cf85b747060ff91eca3329cdfb2b00642` (main, unchanged at merge) |
+| Validated head | `1992f1fa2403263c033d2f61bda6dc2c6ff80145` |
+| Merge commit / main | `76920c2c720bbd4d42275997e897a194b2f803b0` (parents `fed0cc0` + `1992f1f`) |
+| Git tree (head == merge) | `3e0f33ae2f91b8bdf1c0c870cde22753b45adc54` |
+
+Commit breakdown on `distance/p2-p3-core-data-model`: `1a07ab0`
+feat(p2) local-first foundation (58 files; P2-shared sources copied
+read-only from `/tmp/mm` with hash verification) → `05140d8` feat(p3)
+domain schema + Core data model, D-P3-01–07 (64 files; migrations
+relocated at 100% rename similarity) → `b75df27` docs(p3) acceptance
+(D-P3-08 card/evidence, tracker row, this report) → `1992f1f` fix(ci):
+audit P2 pool sites in `dsn-guard.sh` (1 file, no behavior change).
+Each commit was validated on its exact tree before pushing.
+
+PR CI (head `b75df27`, then `1992f1f`): build, unit, policy, evidence,
+GitGuardian SUCCESS. Two events: (1) guard failed on the P2 pool
+sites the guard's exact-set allowlist did not yet cover — fixed by
+auditing the three sites with verified DSN-hygiene justifications
+(short-lived or lifecycle-closed pools, caller-provided DSN, host-only
+output, static errors, no DSN bytes in logs); (2) a `setup-task`
+GitHub API rate-limit flake on policy — green on re-run. Post-merge CI
+(run `48224379508` on `76920c2c`): conclusion `success`, all five jobs
+(build, guard, unit, policy, evidence) green.
+
+Merged-tree inventory (verified on a clean checkout @ `76920c2c`):
+12 migrations (`000001`–`000012`), 17 P2/P3 cards + 17 evidence dirs,
+tracker (28 cards), this report. Tip-vs-source fidelity: the published
+tree is byte-identical to the accepted worktree except the reverted
+`built_at` regeneration timestamp (digest unchanged).
+
+P4 boundary preserved: River surface is exactly P2's (`MigrateUp` +
+smoke `Insert`); no workers, dispatch, outbox, provider calls, or
+fence execution; `distance/core/` has zero store imports (re-audited
+on the merged tree). Studio pin intentionally remains at Miniapps
+`fed0cc0` (no Studio changes in this publication; Studio main still
+`b50ae165`).
+
+Outstanding residuals: Neon R3/R4 NOT RUN (owner-deferred); t1
+`kernel@pseudo-zero` wart; E-followup deferred; Miniapps PR #3
+(go-floor comment) independent and non-blocking; owner checkouts
+untouched (report-only); all worktrees preserved. P4 requires a
+separate authorization — not started.
