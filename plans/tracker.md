@@ -40,7 +40,7 @@
 | D-P4-08 | Failure, replay, concurrency, and acceptance suite | done | plans/evidence/d-p4-08/acceptance-proof.json |
 | D-P5-01 | Architecture, cards, ownership, guards | done | plans/evidence/d-p5-01/arch-proof.json |
 | D-P5-02 | Core agent-service API (Role 2b) | done | plans/evidence/d-p5-02/api-proof.json |
-| D-P5-03 | Model adapter + fake | todo | — |
+| D-P5-03 | Model adapter + fake | done | plans/evidence/d-p5-03/model-proof.json |
 | D-P5-04 | Pinned knowledge loads | todo | — |
 | D-P5-05 | Six tools + boundary | todo | — |
 | D-P5-06 | Turn loop + statelessness + lifecycle | todo | — |
