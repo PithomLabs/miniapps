@@ -45,8 +45,11 @@ type AgentTurn struct {
 
 // ToolCheckpoint is one tool call's stable identity + normalized
 // input, assigned by Core at turn open. ToolCallID is deterministic
-// in (turn_seq, tool_idx); input_hash pins the exact content the ID
-// was issued for.
+// in (turn_seq, tool_idx); input_hash pins the CANONICAL content
+// the ID was issued for (sha256 over canonJSON, never raw bytes:
+// the input column is JSONB, which normalizes whitespace and key
+// order on write, so a raw-bytes hash would false-conflict on
+// reclaim when bytes round-trip through the column).
 type ToolCheckpoint struct {
 	RunID      string
 	TurnSeq    int64
@@ -162,7 +165,7 @@ func (s *Store) OpenTurn(ctx context.Context, tenantID, runID, attemptKey string
 	assigned := make([]AssignedCall, 0, len(calls))
 	for idx, c := range calls {
 		id := fmt.Sprintf("tc_%d_%d", seq, idx)
-		sum := sha256.Sum256(c.Input)
+		sum := sha256.Sum256(canonJSON(c.Input))
 		if _, err := s.db.Exec(ctx, `INSERT INTO turn_checkpoints
 			(run_id, turn_seq, tool_idx, tool_call_id, tenant_id, tool,
 			 input_hash, input, intent, created_at)
@@ -235,8 +238,11 @@ func (s *Store) GetToolCheckpoint(ctx context.Context, tenantID, runID, toolCall
 }
 
 // CheckToolContent verifies a proposal references a recorded logical
-// tool call with identical input bytes: unknown IDs are NotFound,
-// differing content is a conflict (never a fresh effect).
+// tool call with canonically identical input: unknown IDs are
+// NotFound, differing content is a conflict (never a fresh effect).
+// Both sides hash canonJSON (the stored hash is canonical too):
+// cosmetic byte differences (whitespace, key order — including
+// JSONB's own normalization on round-trip) never false-conflict.
 func (s *Store) CheckToolContent(ctx context.Context, tenantID, runID, toolCallID, tool string, input []byte) error {
 	var storedTool string
 	var storedHash []byte
@@ -246,7 +252,7 @@ func (s *Store) CheckToolContent(ctx context.Context, tenantID, runID, toolCallI
 	if err != nil {
 		return notFound(err)
 	}
-	sum := sha256.Sum256(input)
+	sum := sha256.Sum256(canonJSON(input))
 	if storedTool != tool || string(storedHash) != string(sum[:]) {
 		return fmt.Errorf("%w: %s", ErrCheckpointConflict, toolCallID)
 	}

@@ -97,6 +97,23 @@ func (s *Store) classifyRunWrite(ctx context.Context, tenantID, runID string) er
 // LockAgentRun reads one run holding the row lock (FOR UPDATE).
 // Tx-only: serializes per-run sequences (turn numbering) and
 // read-modify-write cycles against concurrent holders.
+func (s *Store) LockAgentRunSkipLocked(ctx context.Context, tenantID, id string) (*AgentRun, error) {
+	r := &AgentRun{}
+	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id,
+		generation_at_start, status, budget_snapshot, usage, stop_reason,
+		lease_until, deadline, policy_digest, knowledge_digest,
+		created_at, updated_at FROM agent_runs
+		WHERE id = $1 AND tenant_id = $2 FOR UPDATE SKIP LOCKED`, id, tenantID).Scan(
+		&r.ID, &r.TenantID, &r.ConversationID, &r.GenerationAtStart,
+		&r.Status, &r.BudgetSnapshot, &r.Usage, &r.StopReason,
+		&r.LeaseUntil, &r.Deadline, &r.PolicyDigest, &r.KnowledgeDigest,
+		&r.CreatedAt, &r.UpdatedAt)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return r, nil
+}
+
 func (s *Store) LockAgentRun(ctx context.Context, tenantID, id string) (*AgentRun, error) {
 	r := &AgentRun{}
 	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id,

@@ -1214,6 +1214,70 @@ func TestFinishStopped(t *testing.T) {
 	_ = srv
 }
 
+func TestFinishRevokesAgency(t *testing.T) {
+	p := testPool(t)
+	srv, _ := testServer(t, p, time.Minute)
+	s := store.New(p)
+	h := srv.Routes()
+	tn, ct, cv, rn, tok := setupClaimed(t, s, p, h)
+	base := "/v1/t/" + tn + "/runs/" + rn
+	// Checkpoint one book call BEFORE finishing (ammunition for a
+	// post-finish proposal attempt).
+	in := map[string]any{"slot": "room@" + time.Now().UTC().Add(2*time.Hour).Format(time.RFC3339),
+		"contact_ref": ct, "idempotency_key": "ik-rev"}
+	_, tc := openTurn(t, h, base, tok, "rev", map[string]any{}, []map[string]any{{"tool": "book", "input": in}})
+	pol, kb := runDigests(t, s, tn, rn)
+	env := mkEnvelope(t, tn, rn, cv, tc, 0, v1.ToolBook, in,
+		effectKey(rn, tc), pol, kb, time.Now().UTC().Add(30*time.Second))
+	// Finish (done). The unexpired token must lose ALL agency now.
+	if code, _ := doPost(t, h, base+"/finish", tok, map[string]any{"outcome": "done", "reason": ""}); code != 200 {
+		t.Fatalf("finish: %d", code)
+	}
+	// Every ordinary op refuses — writes AND reads (uniform
+	// fail-closed; only finish-retry converges).
+	from := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	to := time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)
+	gets := []string{"/context", "/availability?resource=room&from=" + from + "&to=" + to}
+	for _, suffix := range gets {
+		if code, _ := doGet(t, h, base+suffix, tok); code != 403 {
+			t.Fatalf("GET %s post-finish: %d (want 403)", suffix, code)
+		}
+	}
+	posts := map[string]any{
+		"/turns":        map[string]any{"attempt_key": "zz", "intent": map[string]any{}, "model_ref": "m"},
+		"/tool-results": map[string]any{"tool_call_id": tc, "outcome": "ok"},
+		"/events":       map[string]any{"event_id": "e9", "kind": "note", "payload": map[string]any{}},
+		"/progress":     map[string]any{"model_calls": 1},
+		"/heartbeat":    nil,
+		"/proposals":    map[string]any{"tool_call_id": tc, "envelope": json.RawMessage(env)},
+	}
+	for suffix, body := range posts {
+		if code, _ := doPost(t, h, base+suffix, tok, body); code != 403 {
+			t.Fatalf("POST %s post-finish: %d (want 403)", suffix, code)
+		}
+	}
+	// Finish-retry still converges (the one carve-out).
+	code, out := doPost(t, h, base+"/finish", tok, map[string]any{"outcome": "done", "reason": ""})
+	if code != 200 || out["applied"] != false || out["status"] != store.RunSucceeded {
+		t.Fatalf("finish retry: %d %+v", code, out)
+	}
+	// And nothing was written by the refused attempts: one turn,
+	// zero effects, zero outcomes.
+	ctx, cancel := ctxTest()
+	defer cancel()
+	cp, err := s.GetCheckpoint(ctx, tn, rn)
+	if err != nil || len(cp) != 1 {
+		t.Fatalf("turns after finish: %+v %v", cp, err)
+	}
+	if n := countRows(t, p, `SELECT count(*) FROM effects WHERE tenant_id = $1`, tn); n != 0 {
+		t.Fatalf("effects after finish: %d", n)
+	}
+	if n := countRows(t, p, `SELECT count(*) FROM tool_calls WHERE tenant_id = $1 AND outcome != ''`, tn); n != 0 {
+		t.Fatalf("outcomes after finish: %d", n)
+	}
+	_ = srv
+}
+
 func TestFinishFenced(t *testing.T) {
 	p := testPool(t)
 	srv, _ := testServer(t, p, time.Minute)
@@ -1381,4 +1445,100 @@ func TestCriticalReplayLostResponse(t *testing.T) {
 		t.Fatalf("booking not converged: %+v %v", bk, err)
 	}
 	_ = srv
+}
+
+// TestCriticalReplayNoncanonicalInput proves JSONB-normalization
+// safety: a pretty-printed, shuffled-key tool input survives a
+// real lost-response reclaim where every resubmission uses
+// DIFFERENT (normalized) bytes, converging on the original effect
+// + receipt with exactly one booking and one provider Confirm.
+func TestCriticalReplayNoncanonicalInput(t *testing.T) {
+	p := testPool(t)
+	srv, _ := testServer(t, p, time.Minute)
+	s := store.New(p)
+	h := srv.Routes()
+	tn, ct, cv, rn, tok := setupClaimed(t, s, p, h)
+	base := "/v1/t/" + tn + "/runs/" + rn
+	start := time.Now().UTC().Truncate(time.Second).Add(2 * time.Hour)
+	slot := "room@" + start.Format(time.RFC3339)
+	// Noncanonical, multi-field input: whitespace + shuffled keys.
+	pretty := []byte("{\n  \"slot\" : " + quoteJSON(slot) + ",\n  \"idempotency_key\"  :  \"ik-nc\",\n  \"contact_ref\" : " + quoteJSON(ct) + "\n}")
+	_, tc := openTurn(t, h, base, tok, "nck", map[string]any{},
+		[]map[string]any{{"tool": "book", "input": json.RawMessage(pretty)}})
+	pol, kb := runDigests(t, s, tn, rn)
+	key := effectKey(rn, tc)
+	env := mkEnvelope(t, tn, rn, cv, tc, 0, v1.ToolBook, json.RawMessage(pretty), key, pol, kb, time.Now().UTC().Add(30*time.Second))
+	// Read back what JSONB actually stored (proves the test forces
+	// a genuine normalization round-trip, not byte passthrough).
+	ctx, cancel := ctxTest()
+	defer cancel()
+	var stored string
+	if err := p.QueryRow(ctx, `SELECT input::text FROM turn_checkpoints
+		WHERE run_id = $1 AND tool_call_id = $2`, rn, tc).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored == string(pretty) {
+		t.Fatal("JSONB did not normalize (test would prove nothing)")
+	}
+	// Core commits. Response lost; agent dies; replacement reclaims.
+	if code, _ := propose(t, h, base, tok, tc, env); code != 200 {
+		t.Fatalf("commit: %d", code)
+	}
+	expireClaim(t, p, rn)
+	_, tok2 := drain(t, h, tn)
+	// Replacement replays from CHECKPOINT bytes (normalized form —
+	// what a real reclaim actually holds): turn resubmit first,
+	// then the proposal with the normalized envelope input. Both
+	// differ byte-wise from the originals and must still converge.
+	seq2, tc2 := openTurn(t, h, base, tok2, "nck", map[string]any{},
+		[]map[string]any{{"tool": "book", "input": json.RawMessage(stored)}})
+	if seq2 != 1 || tc2 != tc {
+		t.Fatalf("turn resubmit drifted: %d/%s", seq2, tc2)
+	}
+	env2 := mkEnvelope(t, tn, rn, cv, tc, 0, v1.ToolBook, json.RawMessage(stored), key, pol, kb, time.Now().UTC().Add(30*time.Second))
+	code, replay := propose(t, h, base, tok2, tc, env2)
+	if code != 200 {
+		t.Fatalf("replay: %d %+v", code, replay)
+	}
+	ef, err := s.GetEffectByKey(ctx, tn, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replay["effect_id"] != ef.ID {
+		t.Fatalf("replay effect %v, truth %s", replay["effect_id"], ef.ID)
+	}
+	rc, err := s.GetReceipt(ctx, tn, receiptID(rn, tc))
+	if err != nil || replay["receipt_id"] != rc.ID {
+		t.Fatalf("replay receipt %v, truth %+v %v", replay["receipt_id"], rc, err)
+	}
+	if n := countRows(t, p, `SELECT count(*) FROM effects WHERE tenant_id = $1 AND idempotency_key = $2`, tn, key); n != 1 {
+		t.Fatalf("effects: %d", n)
+	}
+	if n := countRows(t, p, `SELECT count(*) FROM bookings WHERE tenant_id = $1 AND id = $2`, tn, ef.SubjectID); n != 1 {
+		t.Fatalf("bookings: %d", n)
+	}
+	// Exactly one provider Confirm across the whole replay.
+	fake := &fakecalendar.Fake{}
+	fake.Seed("room", []time.Time{start}, time.Hour)
+	seam := &countSeam{f: fake}
+	ex := &adapters.BookingExecutor{Store: s, Cal: seam}
+	outcome, err := ex.Execute(ctx, tn, ef)
+	if err != nil || outcome.Status != store.EffectDone {
+		t.Fatalf("execute: %+v %v", outcome, err)
+	}
+	if _, err := ex.Execute(ctx, tn, ef); err != nil {
+		t.Fatalf("re-drive: %v", err)
+	}
+	if got := seam.confirms.Load(); got != 1 {
+		t.Fatalf("provider Confirms: %d (want exactly 1)", got)
+	}
+	_ = srv
+}
+
+func quoteJSON(s string) string {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		panic(err)
+	}
+	return string(raw)
 }

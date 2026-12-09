@@ -16,22 +16,32 @@ const (
 	RoleAgent = "agent"
 )
 
-// ValidRole reports whether name is a servable role.
+// ValidRole reports whether name is a servable role. The agent
+// role is NOT servable: it is a one-shot process launched via
+// serve --role agent (R3) — no port, no DSN, no local.Server.
 func ValidRole(name string) bool {
-	return name == RoleUI || name == RoleCore || name == RoleAgent
+	return name == RoleUI || name == RoleCore
 }
 
-// Server is one role slice: liveness plus DB-backed readiness.
+// Server is one role slice: liveness plus DB-backed readiness
+// (plus the mounted agent API on Core).
 type Server struct {
 	Role string
 	Pool *pgxpool.Pool
 	want uint
 	srv  *http.Server
+
+	// agentAPI is the mounted Role 2b agent service (Core only,
+	// via MountAgentAPI; nil leaves the /v1/ subtree unmounted).
+	agentAPI http.Handler
 }
 
 // New builds a role server. dsn is required (explicit); want is the
 // expected applied schema version (from db.LatestAvailable).
 func New(role, dsn string, want uint) (*Server, error) {
+	if role == RoleAgent {
+		return nil, fmt.Errorf("local: role %q is not servable (launch the agent binary via serve --role agent)", role)
+	}
 	if !ValidRole(role) {
 		return nil, fmt.Errorf("local: unknown role %q", role)
 	}
@@ -51,9 +61,13 @@ func New(role, dsn string, want uint) (*Server, error) {
 	return &Server{Role: role, Pool: pool, want: want}, nil
 }
 
-// Handler wires /healthz (alive) and /readyz (alive + DB current).
+// Handler wires /healthz (alive) and /readyz (alive + DB current),
+// plus the mounted agent API subtree (Core only, when mounted).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	if s.agentAPI != nil {
+		mux.Handle("/v1/", s.agentAPI)
+	}
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok " + s.Role))

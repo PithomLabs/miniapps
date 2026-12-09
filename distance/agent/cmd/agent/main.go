@@ -2,9 +2,9 @@
 // run from Core over loopback HTTP, loop it to done/stopped/
 // fenced/error, print the report, exit.
 //
-// Launch contract (supervisor-owned; the supervisor launches this
-// instead of local.Server for the agent role — supervisor rewire
-// itself is NOT P5 scope):
+// Launch contract (supervisor-owned; serve --role agent launches
+// this instead of local.Server for the agent role — wired in P5
+// remediation R3):
 //
 //		agent --core-url http://127.0.0.1:PORT --tenant tn --bootstrap-env AGENT_BOOTSTRAP
 //		      [--claimed-by NAME] [--model-script PATH] [--transcript ref=text ...]

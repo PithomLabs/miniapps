@@ -145,6 +145,21 @@ func (s *Store) classifyConvWrite(ctx context.Context, tenantID, convID string) 
 // LockConversation reads one conversation holding a row lock (FOR
 // UPDATE). Tx-only: call on a WithTx store inside the transition that
 // owns the lock scope (A-10 serialization).
+func (s *Store) LockConversationSkipLocked(ctx context.Context, tenantID, id string) (*Conversation, error) {
+	c := &Conversation{}
+	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, project_id, contact_id,
+		state, generation, policy_digest, knowledge_digest, created_at, updated_at
+		FROM conversations WHERE id = $1 AND tenant_id = $2 FOR UPDATE SKIP LOCKED`,
+		id, tenantID).Scan(
+		&c.ID, &c.TenantID, &c.ProjectID, &c.ContactID, &c.State,
+		&c.Generation, &c.PolicyDigest, &c.KnowledgeDigest,
+		&c.CreatedAt, &c.UpdatedAt)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return c, nil
+}
+
 func (s *Store) LockConversation(ctx context.Context, tenantID, id string) (*Conversation, error) {
 	c := &Conversation{}
 	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, project_id, contact_id,

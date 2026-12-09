@@ -116,8 +116,8 @@ func verifyFresh(ctx context.Context, s *store.Store, tenantID, runID string, ep
 // the conversation lock, so a mutating op can never commit against a
 // stale generation; the run lock serializes per-run sequences; the
 // claim lock serializes against concurrent renew/reclaim. Lock order
-// matches ClaimRun exactly (conv → run → claim): never reorder one
-// without the other.
+// matches TryClaimCandidate exactly (conv → run → claim): never
+// reorder one without the other.
 func verifyLocked(ctx context.Context, s *store.Store, tenantID, runID string, epoch int64, rand []byte) (*runAccess, error) {
 	probe, err := s.GetAgentRun(ctx, tenantID, runID)
 	if err != nil {
@@ -143,13 +143,21 @@ func verifyLocked(ctx context.Context, s *store.Store, tenantID, runID string, e
 	return checkFencing(c, rn, conv)
 }
 
-// verifyClaimOnly checks token + epoch + expiry under lock WITHOUT
-// generation/state gating, for history-append endpoints
-// (tool-results, events) that record already-authorized facts and are
-// structurally incapable of new business actions (no effect, job,
-// ledger, or transition writes). Epoch fencing still kills
-// duplicate/superseded agents; expiry still bounds the window.
+// verifyClaimOnly checks token + epoch + expiry + RUNNING status
+// under lock WITHOUT generation/state gating, for history-append
+// endpoints (tool-results, events) that record already-authorized
+// facts and are structurally incapable of new business actions (no
+// effect, job, ledger, or transition writes). Epoch fencing still
+// kills duplicate/superseded agents; expiry still bounds the
+// window; post-takeover appends still land (no conv lock, no
+// gen/state check). Locks run → claim (subset of the global
+// conv → run → claim order, so no cycle): the status gate is
+// atomic with the in-tx append, closing post-finish writes.
 func verifyClaimOnly(ctx context.Context, s *store.Store, tenantID, runID string, epoch int64, rand []byte) (*runAccess, error) {
+	rn, err := s.LockAgentRun(ctx, tenantID, runID)
+	if err != nil {
+		return nil, ErrFenced
+	}
 	c, err := s.LockClaim(ctx, tenantID, runID)
 	if err != nil {
 		return nil, ErrFenced
@@ -159,8 +167,7 @@ func verifyClaimOnly(ctx context.Context, s *store.Store, tenantID, runID string
 		!time.Now().UTC().Before(c.ExpiresAt) {
 		return nil, ErrFenced
 	}
-	rn, err := s.GetAgentRun(ctx, tenantID, runID)
-	if err != nil {
+	if rn.Status != store.RunRunning {
 		return nil, ErrFenced
 	}
 	conv, err := s.GetConversation(ctx, tenantID, rn.ConversationID)
@@ -183,8 +190,53 @@ func verifyRunFencing(ctx context.Context, s *store.Store, tenantID, runID strin
 }
 
 func checkFencing(c *store.AgentClaim, rn *store.AgentRun, conv *store.Conversation) (*runAccess, error) {
+	// Generation + conversation state + RUNNING status: a finished
+	// run revokes its agent's ability to act (every endpoint but
+	// finish-retry refuses; see verifyLockedForFinish). Reads take
+	// the same gate (uniform fail-closed; observation after finish
+	// goes through Core-owned surfaces, not agent tokens).
+	if rn.GenerationAtStart != conv.Generation || conv.State != store.ConvActiveAgent ||
+		rn.Status != store.RunRunning {
+		return nil, ErrFenced
+	}
+	return &runAccess{Claim: c, Run: rn, Conv: conv}, nil
+}
+
+// checkFencingFinish gates the finish endpoint: claim + generation +
+// state, WITHOUT the running-status gate (an already-terminal run
+// converges in FinishRun instead of refusing — lost finish
+// responses replay safely). Never use for ordinary operations.
+func checkFencingFinish(c *store.AgentClaim, rn *store.AgentRun, conv *store.Conversation) (*runAccess, error) {
 	if rn.GenerationAtStart != conv.Generation || conv.State != store.ConvActiveAgent {
 		return nil, ErrFenced
 	}
 	return &runAccess{Claim: c, Run: rn, Conv: conv}, nil
+}
+
+// verifyLockedForFinish mirrors verifyLocked (identical conv → run →
+// claim lock order) but applies the finish gate (no status check).
+// Only the finish handler may call it.
+func verifyLockedForFinish(ctx context.Context, s *store.Store, tenantID, runID string, epoch int64, rand []byte) (*runAccess, error) {
+	probe, err := s.GetAgentRun(ctx, tenantID, runID)
+	if err != nil {
+		return nil, ErrFenced
+	}
+	conv, err := s.LockConversation(ctx, tenantID, probe.ConversationID)
+	if err != nil {
+		return nil, ErrFenced
+	}
+	rn, err := s.LockAgentRun(ctx, tenantID, runID)
+	if err != nil {
+		return nil, ErrFenced
+	}
+	c, err := s.LockClaim(ctx, tenantID, runID)
+	if err != nil {
+		return nil, ErrFenced
+	}
+	if c.Epoch != epoch ||
+		subtle.ConstantTimeCompare(c.TokenHash, store.HashClaimToken(rand)) != 1 ||
+		!time.Now().UTC().Before(c.ExpiresAt) {
+		return nil, ErrFenced
+	}
+	return checkFencingFinish(c, rn, conv)
 }

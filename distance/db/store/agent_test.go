@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // drainableRun builds a running, digest-pinned run on an active_agent
-// conversation: the exact preconditions ClaimRun enforces.
+// conversation: the exact preconditions TryClaimCandidate enforces.
 func drainableRun(t *testing.T, p *pgxpool.Pool, s *Store) (tenant, conv, run string) {
 	t.Helper()
 	ctx, cancel := ctxTest()
@@ -34,36 +35,49 @@ func drainableRun(t *testing.T, p *pgxpool.Pool, s *Store) (tenant, conv, run st
 	return tn, cv, rn
 }
 
-func claimTx(t *testing.T, p *pgxpool.Pool, s *Store, tn, rn string, tok []byte) (*AgentClaim, error) {
+// drainTx mirrors the handler loop: find candidates, try each in
+// its own tx, first win commits. Exhaustion returns ErrClaimSkip.
+// Returns errors (never Fatals): safe from worker goroutines.
+func drainTx(t *testing.T, p *pgxpool.Pool, s *Store, tn string, tok []byte) (*AgentClaim, string, error) {
 	t.Helper()
 	ctx, cancel := ctxTest()
 	defer cancel()
-	tx, err := p.Begin(ctx)
+	cands, err := s.FindDrainCandidates(ctx, tn, 16)
 	if err != nil {
-		t.Fatal(err)
+		return nil, "", err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	c, err := s.WithTx(tx).ClaimRun(ctx, tn, rn, HashClaimToken(tok), time.Minute, "t-agent")
-	if err != nil {
-		return nil, err
+	for _, cand := range cands {
+		tx, err := p.Begin(ctx)
+		if err != nil {
+			return nil, "", err
+		}
+		c, err := s.WithTx(tx).TryClaimCandidate(ctx, tn, cand, HashClaimToken(tok), time.Minute, "t-agent")
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			if errors.Is(err, ErrClaimSkip) {
+				continue
+			}
+			return nil, "", err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, "", err
+		}
+		return c, cand.RunID, nil
 	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return c, nil
+	return nil, "", ErrClaimSkip
 }
 
-func TestClaimRunHappy(t *testing.T) {
+func TestDrainClaimHappy(t *testing.T) {
 	p := testPool(t)
 	s := New(p)
 	tn, _, rn := drainableRun(t, p, s)
 	tok := []byte("test-token-32-bytes-long........")
-	c, err := claimTx(t, p, s, tn, rn, tok)
+	c, won, err := drainTx(t, p, s, tn, tok)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Epoch != 1 {
-		t.Fatalf("epoch: %d", c.Epoch)
+	if c.Epoch != 1 || won != rn {
+		t.Fatalf("claim: %+v %s", c, won)
 	}
 	ctx, cancel := ctxTest()
 	defer cancel()
@@ -78,12 +92,37 @@ func TestClaimRunHappy(t *testing.T) {
 	}
 }
 
-func TestClaimRunEligibility(t *testing.T) {
+func TestDrainClaimEligibility(t *testing.T) {
 	p := testPool(t)
 	s := New(p)
 	ctx, cancel := ctxTest()
 	defer cancel()
 	tok := []byte("test-token-32-bytes-long........")
+
+	// Each ineligible shape is excluded from candidates AND skipped
+	// on a forced direct attempt (predicate + locked revalidation
+	// agree — staleness can only ever skip).
+	tryDirect := func(tn, cv, rn string) error {
+		t.Helper()
+		tx, err := p.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		_, err = s.WithTx(tx).TryClaimCandidate(ctx, tn, DrainCandidate{RunID: rn, ConvID: cv},
+			HashClaimToken(tok), time.Minute, "t-agent")
+		return err
+	}
+	assertIneligible := func(name, tn, cv, rn string) {
+		t.Helper()
+		cands, err := s.FindDrainCandidates(ctx, tn, 16)
+		if err != nil || len(cands) != 0 {
+			t.Fatalf("%s: candidates %+v %v (want none)", name, cands, err)
+		}
+		if err := tryDirect(tn, cv, rn); !errors.Is(err, ErrClaimSkip) {
+			t.Fatalf("%s: %v (want skip)", name, err)
+		}
+	}
 
 	// Pending (pre-gate) runs never drain: dispatch gating first.
 	tn, _, _, cv := chain(t, s)
@@ -95,37 +134,30 @@ func TestClaimRunEligibility(t *testing.T) {
 	if _, err := s.CreateAgentRun(ctx, tn, pending, cv, 0, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claimTx(t, p, s, tn, pending, tok); !errors.Is(err, ErrClaimDenied) {
-		t.Fatalf("pending run: %v (want denied)", err)
-	}
+	assertIneligible("pending", tn, cv, pending)
 
-	// Stale generation, inactive conversation, past deadline, and
-	// never-snapshotted runs are all refused.
 	tn2, cv2, rn2 := drainableRun(t, p, s)
 	if _, err := p.Exec(ctx, `UPDATE conversations SET generation = 1
 		WHERE id = $1 AND tenant_id = $2`, cv2, tn2); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claimTx(t, p, s, tn2, rn2, tok); !errors.Is(err, ErrClaimDenied) {
-		t.Fatalf("stale run: %v (want denied)", err)
-	}
+	assertIneligible("stale", tn2, cv2, rn2)
+
 	tn3, cv3, rn3 := drainableRun(t, p, s)
 	if _, err := p.Exec(ctx, `UPDATE conversations SET state = 'active_human'
 		WHERE id = $1 AND tenant_id = $2`, cv3, tn3); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claimTx(t, p, s, tn3, rn3, tok); !errors.Is(err, ErrClaimDenied) {
-		t.Fatalf("inactive conv: %v (want denied)", err)
-	}
-	tn4, _, rn4 := drainableRun(t, p, s)
+	assertIneligible("inactive", tn3, cv3, rn3)
+
+	tn4, cv4, rn4 := drainableRun(t, p, s)
 	past := time.Now().UTC().Add(-time.Hour)
 	if _, err := p.Exec(ctx, `UPDATE agent_runs SET deadline = $1
 		WHERE id = $2 AND tenant_id = $3`, past, rn4, tn4); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claimTx(t, p, s, tn4, rn4, tok); !errors.Is(err, ErrClaimDenied) {
-		t.Fatalf("past deadline: %v (want denied)", err)
-	}
+	assertIneligible("past deadline", tn4, cv4, rn4)
+
 	tn5, _, _, cv5 := chain(t, s)
 	if _, err := p.Exec(ctx, `UPDATE conversations SET state = 'active_agent'
 		WHERE id = $1 AND tenant_id = $2`, cv5, tn5); err != nil {
@@ -138,24 +170,22 @@ func TestClaimRunEligibility(t *testing.T) {
 	if err := s.UpdateAgentRun(ctx, tn5, nosnap, RunRunning, nil, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claimTx(t, p, s, tn5, nosnap, tok); !errors.Is(err, ErrClaimDenied) {
-		t.Fatalf("unsnapshotted run: %v (want denied)", err)
-	}
+	assertIneligible("unsnapshotted", tn5, cv5, nosnap)
 
-	// Live claim blocks a second claimant; expiry reclaims with epoch+1.
+	// Live claim skips a second claimant; expiry reclaims with epoch+1.
 	tn6, _, rn6 := drainableRun(t, p, s)
-	if _, err := claimTx(t, p, s, tn6, rn6, tok); err != nil {
+	if _, _, err := drainTx(t, p, s, tn6, tok); err != nil {
 		t.Fatal(err)
 	}
 	other := []byte("other-token-32-bytes-long........")
-	if _, err := claimTx(t, p, s, tn6, rn6, other); !errors.Is(err, ErrClaimConflict) {
-		t.Fatalf("duplicate drain: %v (want conflict)", err)
+	if _, _, err := drainTx(t, p, s, tn6, other); !errors.Is(err, ErrClaimSkip) {
+		t.Fatalf("duplicate drain: %v (want skip)", err)
 	}
 	if _, err := p.Exec(ctx, `UPDATE agent_claims SET expires_at = $1
 		WHERE run_id = $2`, time.Now().UTC().Add(-time.Second), rn6); err != nil {
 		t.Fatal(err)
 	}
-	c2, err := claimTx(t, p, s, tn6, rn6, other)
+	c2, _, err := drainTx(t, p, s, tn6, other)
 	if err != nil || c2.Epoch != 2 {
 		t.Fatalf("reclaim: %+v %v (want epoch 2)", c2, err)
 	}
@@ -164,10 +194,10 @@ func TestClaimRunEligibility(t *testing.T) {
 	}
 }
 
-func TestClaimConcurrentSingleWinner(t *testing.T) {
+func TestDrainConcurrentSingleWinner(t *testing.T) {
 	p := testPool(t)
 	s := New(p)
-	tn, _, rn := drainableRun(t, p, s)
+	tn, _, _ := drainableRun(t, p, s)
 	const racers = 8
 	var won atomic.Int64
 	var wg sync.WaitGroup
@@ -179,16 +209,322 @@ func TestClaimConcurrentSingleWinner(t *testing.T) {
 			for j := range tok {
 				tok[j] = byte('a' + i)
 			}
-			if _, err := claimTx(t, p, s, tn, rn, tok); err == nil {
+			if _, _, err := drainTx(t, p, s, tn, tok); err == nil {
 				won.Add(1)
-			} else if !errors.Is(err, ErrClaimConflict) {
-				t.Errorf("racer %d: %v (want conflict or win)", i, err)
+			} else if !errors.Is(err, ErrClaimSkip) {
+				t.Errorf("racer %d: %v (want skip or win)", i, err)
 			}
 		}(i)
 	}
 	wg.Wait()
 	if won.Load() != 1 {
 		t.Fatalf("winners: %d (want exactly 1)", won.Load())
+	}
+}
+
+// TestConcurrentReclaimNoDeadlock races drains/reclaims against
+// in-flight writes, expiry churn, and takeovers, asserting ZERO
+// Postgres deadlock errors (40P01) plus liveness (drains keep
+// winning, writes keep committing). The absence proof is the
+// single global lock order (conv → run → claim) held by drains,
+// writers, renewals, and takeovers alike (see TryClaimCandidate);
+// this test is the tripwire that trips if anyone reorders.
+func TestConcurrentReclaimNoDeadlock(t *testing.T) {
+	p := testPool(t)
+	s := New(p)
+	ctx, cancel := ctxTest()
+	defer cancel()
+
+	// One tenant, three drainable runs (separate conversations).
+	tn := mk(t, "tn")
+	if _, err := s.CreateTenant(ctx, tn, "t"); err != nil {
+		t.Fatal(err)
+	}
+	pr := mk(t, "pr")
+	if _, err := s.CreateProject(ctx, tn, pr, "p"); err != nil {
+		t.Fatal(err)
+	}
+	var runs, convs []string
+	for i := 0; i < 3; i++ {
+		ct := mk(t, "ct")
+		if _, err := s.CreateContact(ctx, tn, ct, "c"); err != nil {
+			t.Fatal(err)
+		}
+		cv := mk(t, "cv")
+		if _, err := s.CreateConversation(ctx, tn, cv, pr, ct); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Exec(ctx, `UPDATE conversations SET state = 'active_agent'
+			WHERE id = $1 AND tenant_id = $2`, cv, tn); err != nil {
+			t.Fatal(err)
+		}
+		rn := mk(t, "rn")
+		if _, err := s.CreateAgentRun(ctx, tn, rn, cv, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpdateAgentRun(ctx, tn, rn, RunRunning, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SnapshotRunDigests(ctx, tn, rn, "pol-1", "kb-1"); err != nil {
+			t.Fatal(err)
+		}
+		runs, convs = append(runs, rn), append(convs, cv)
+	}
+	idxOf := func(runID string) int {
+		for i, r := range runs {
+			if r == runID {
+				return i
+			}
+		}
+		return -1
+	}
+
+	// Claim registry: drain winners publish (writers read, possibly
+	// stale — staleness still collides on locks, which is the point).
+	type slot struct {
+		mu    sync.Mutex
+		epoch int64
+		tok   []byte
+	}
+	slots := []*slot{{}, {}, {}}
+	publish := func(runID string, c *AgentClaim, tok []byte) {
+		i := idxOf(runID)
+		if i < 0 {
+			return
+		}
+		slots[i].mu.Lock()
+		slots[i].epoch, slots[i].tok = c.Epoch, append([]byte(nil), tok...)
+		slots[i].mu.Unlock()
+	}
+	// Seed one claim per run (sequential drains win oldest-first).
+	for i := range runs {
+		tok := []byte("seed-token-32-bytes-long.........")
+		tok[0] = byte('a' + i)
+		c, won, err := drainTx(t, p, s, tn, tok)
+		if err != nil {
+			t.Fatalf("seed %d: %v", i, err)
+		}
+		publish(won, c, tok)
+	}
+
+	var wins, commits, deadlocks, strange atomic.Int64
+	var wg sync.WaitGroup
+	note := func(err error) {
+		if err == nil {
+			return
+		}
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "40P01" {
+			deadlocks.Add(1)
+			return
+		}
+		if errors.Is(err, ErrClaimSkip) || errors.Is(err, ErrClaimDenied) ||
+			errors.Is(err, ErrCheckpointConflict) || errors.Is(err, ErrNotFound) {
+			return
+		}
+		strange.Add(1)
+	}
+	const workers, iters = 8, 60
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			tctx, cancel := ctxTest()
+			defer cancel()
+			for j := 0; j < iters; j++ {
+				r := (w + j) % 3
+				switch (w*7 + j) % 4 {
+				case 0: // drain/reclaim
+					tok := []byte("race-token-32-bytes-long.........")
+					tok[0], tok[1] = byte('a'+w), byte('a'+j%26)
+					c, won, err := drainTx(t, p, s, tn, tok)
+					if err == nil {
+						wins.Add(1)
+						publish(won, c, tok)
+					} else {
+						note(err)
+					}
+				case 1: // locked write (verifyLocked shape + turn)
+					func() {
+						tx, err := p.Begin(tctx)
+						if err != nil {
+							note(err)
+							return
+						}
+						defer func() { _ = tx.Rollback(tctx) }()
+						ts := s.WithTx(tx)
+						if _, err := ts.LockConversation(tctx, tn, convs[r]); err != nil {
+							note(err)
+							return
+						}
+						if _, err := ts.LockAgentRun(tctx, tn, runs[r]); err != nil {
+							note(err)
+							return
+						}
+						if _, err := ts.LockClaim(tctx, tn, runs[r]); err != nil {
+							note(err)
+							return
+						}
+						slots[r].mu.Lock()
+						ep, tk := slots[r].epoch, slots[r].tok
+						slots[r].mu.Unlock()
+						_, _ = ts.RenewClaim(tctx, tn, runs[r], ep, tk, time.Minute)
+						key := mk(t, "att") + string(rune('a'+w)) + string(rune('0'+j%10))
+						_, _, err = ts.OpenTurn(tctx, tn, runs[r], key,
+							[]byte(`{}`), "m", []TurnCall{{Tool: "book", Input: []byte(`{"slot":"s"}`)}})
+						if err != nil {
+							note(err)
+							return
+						}
+						if err := tx.Commit(tctx); err != nil {
+							note(err)
+							return
+						}
+						commits.Add(1)
+					}()
+				case 2: // expiry churn (forces reclaims)
+					_, err := p.Exec(tctx, `UPDATE agent_claims SET expires_at = now() - interval '1 second'
+						WHERE run_id = $1`, runs[r])
+					note(err)
+				case 3: // takeover (run 2 only; runs 0-1 stay drainable for liveness)
+					if r == 2 {
+						_, err := p.Exec(tctx, `UPDATE conversations SET generation = generation + 1
+							WHERE id = $1 AND tenant_id = $2`, convs[2], tn)
+						note(err)
+					}
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+	if d := deadlocks.Load(); d != 0 {
+		t.Fatalf("deadlocks: %d (lock order violated)", d)
+	}
+	if st := strange.Load(); st != 0 {
+		t.Fatalf("unclassified errors: %d", st)
+	}
+	if w := wins.Load(); w < 5 {
+		t.Fatalf("drain wins: %d (liveness lost)", w)
+	}
+	if c := commits.Load(); c < 5 {
+		t.Fatalf("write commits: %d (liveness lost)", c)
+	}
+}
+
+// TestLockOrderInvertedDeadlocks proves the hazard class with a
+// scripted opposite-order interleaving (barrier-synchronized, so
+// the deadlock is deterministic, not timing-luck): run→conv vs
+// conv→run MUST produce exactly one 40P01. This is what the old
+// run-first drain selection risked against writers.
+func TestLockOrderInvertedDeadlocks(t *testing.T) {
+	p := testPool(t)
+	s := New(p)
+	tn, cv, rn := drainableRun(t, p, s)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	aReady, bReady := make(chan struct{}), make(chan struct{})
+	aDone, bDone := make(chan error, 1), make(chan error, 1)
+	go func() { // run → conv (the old drain order)
+		tx, err := p.Begin(ctx)
+		if err != nil {
+			aDone <- err
+			return
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM agent_runs
+			WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, rn, tn); err != nil {
+			aDone <- err
+			return
+		}
+		close(aReady)
+		<-bReady
+		_, err = tx.Exec(ctx, `SELECT 1 FROM conversations
+			WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, cv, tn)
+		aDone <- err
+	}()
+	go func() { // conv → run (the writer order)
+		tx, err := p.Begin(ctx)
+		if err != nil {
+			bDone <- err
+			return
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM conversations
+			WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, cv, tn); err != nil {
+			bDone <- err
+			return
+		}
+		close(bReady)
+		<-aReady
+		_, err = tx.Exec(ctx, `SELECT 1 FROM agent_runs
+			WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, rn, tn)
+		bDone <- err
+	}()
+	isDeadlock := func(err error) bool {
+		var pgErr *pgconn.PgError
+		return errors.As(err, &pgErr) && pgErr.Code == "40P01"
+	}
+	var aErr, bErr error
+	timeout := time.After(30 * time.Second)
+	select {
+	case aErr = <-aDone:
+	case <-timeout:
+		t.Fatal("side A never resolved")
+	}
+	select {
+	case bErr = <-bDone:
+	case <-timeout:
+		t.Fatal("side B never resolved")
+	}
+	// Exactly one side eats the deadlock (XOR); both-clean or
+	// both-dead would disprove the barrier.
+	if isDeadlock(aErr) == isDeadlock(bErr) {
+		t.Fatalf("want exactly one deadlock: A=%v B=%v", aErr, bErr)
+	}
+}
+
+// TestLockOrderAlignedSerializes proves the fix direction: identical
+// conv → run order on both sides can only serialize (one waits,
+// both commit) — never deadlock. No barriers (same-order locks
+// would wedge a barrier); raw concurrency suffices.
+func TestLockOrderAlignedSerializes(t *testing.T) {
+	p := testPool(t)
+	s := New(p)
+	tn, cv, rn := drainableRun(t, p, s)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	done := make(chan error, 2)
+	one := func() {
+		tx, err := p.Begin(ctx)
+		if err != nil {
+			done <- err
+			return
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM conversations
+			WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, cv, tn); err != nil {
+			done <- err
+			return
+		}
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM agent_runs
+			WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, rn, tn); err != nil {
+			done <- err
+			return
+		}
+		done <- nil
+	}
+	go one()
+	go one()
+	timeout := time.After(30 * time.Second)
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("aligned interleave failed: %v", err)
+			}
+		case <-timeout:
+			t.Fatal("aligned interleave never resolved")
+		}
 	}
 }
 
@@ -365,7 +701,7 @@ func TestRenewClaim(t *testing.T) {
 	defer cancel()
 	tn, _, rn := drainableRun(t, p, s)
 	tok := []byte("test-token-32-bytes-long........")
-	c, err := claimTx(t, p, s, tn, rn, tok)
+	c, _, err := drainTx(t, p, s, tn, tok)
 	if err != nil {
 		t.Fatal(err)
 	}

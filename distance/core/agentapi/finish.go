@@ -60,11 +60,11 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	ts := s.store.WithTx(tx)
-	// Full fencing (token + epoch + expiry + generation + state,
-	// all under lock): a stale agent cannot finish another
-	// generation's run, and a live claim on an already-terminal
-	// run converges below (first outcome wins).
-	if _, err := verifyLocked(ctx, ts, tenant, runID, epoch, rand); err != nil {
+	// Finish gating (token + epoch + expiry + generation + state,
+	// all under lock — but NO running-status gate): a stale agent
+	// cannot finish another generation's run, and a live claim on
+	// an already-terminal run converges below (first outcome wins).
+	if _, err := verifyLockedForFinish(ctx, ts, tenant, runID, epoch, rand); err != nil {
 		writeError(w, http.StatusForbidden, ErrCodeFenced, "fenced")
 		return
 	}

@@ -12,13 +12,12 @@ import (
 // Agent-claim errors (D-P5-02). The API maps these to typed HTTP
 // failures; none is retryable by the same token.
 var (
-	// ErrClaimDenied covers missing/expired/mismatched claims and
-	// ineligible runs (wrong status, stale generation, inactive
-	// conversation, past deadline, never snapshotted).
+	// ErrClaimDenied covers missing/expired/mismatched claims.
 	ErrClaimDenied = errors.New("store: agent claim denied")
-	// ErrClaimConflict covers a live claim held by another epoch
-	// (duplicate drain loses; reclaim only past expiry).
-	ErrClaimConflict = errors.New("store: agent claim live elsewhere")
+	// ErrClaimSkip is internal drain control flow: this candidate
+	// is contended, ineligible, or live-claimed — try the next one.
+	// Callers must not surface it (drain maps exhaustion to 404).
+	ErrClaimSkip = errors.New("store: drain candidate skipped")
 )
 
 // AgentClaim is one run's process-ownership record: exactly one live
@@ -40,78 +39,63 @@ func HashClaimToken(token []byte) []byte {
 	return sum[:]
 }
 
-// ClaimRun atomically drains one run to the caller: it locks the
-// conversation (serializing against takeover) and the run (serializing
-// concurrent drains), verifies drain eligibility, then mints or
-// advances the claim epoch. Call on a tx-bound store; the caller
-// commits. Eligible: status running (dispatched + gated — never
-// pre-gate pending), no live claim, pre-deadline, snapshotted
-// digests, generation current, conversation active_agent.
-func (s *Store) ClaimRun(ctx context.Context, tenantID, runID string, tokenHash []byte, ttl time.Duration, claimedBy string) (*AgentClaim, error) {
-	// Conversation lock first (global order: conversations before
-	// everything else — takeover takes only this lock, so no cycle).
-	// The unlocked run read below fetches only the immutable
-	// conversation ID; everything decided comes from locked re-reads.
-	probe, err := s.GetAgentRun(ctx, tenantID, runID)
+// DrainCandidate is one maybe-claimable run (IDs only; everything
+// decided comes from locked re-reads inside TryClaimCandidate).
+type DrainCandidate struct {
+	RunID  string
+	ConvID string
+}
+
+// TryClaimCandidate attempts one drain candidate inside the caller's
+// tx (the caller commits on success, rolls back on skip/failure —
+// rollback releases the skipped candidate's locks). Lock order is
+// the global conv → run → claim (SKIP LOCKED throughout, so drains
+// never block behind writers and never deadlock against them —
+// see FindDrainCandidates): contended or ineligible candidates
+// return ErrClaimSkip (try next), infrastructure failures return
+// raw errors. Eligible: status running, generation current,
+// conversation active_agent, pre-deadline, snapshotted digests, no
+// live claim. The claim write is a single atomic upsert (insert,
+// or reclaim-iff-expired): it never raises on conflicts, so the
+// tx stays clean for the caller's next candidate.
+func (s *Store) TryClaimCandidate(ctx context.Context, tenantID string, cand DrainCandidate, tokenHash []byte, ttl time.Duration, claimedBy string) (*AgentClaim, error) {
+	conv, err := s.LockConversationSkipLocked(ctx, tenantID, cand.ConvID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: conversation: %v", ErrClaimSkip, err)
 	}
-	conv, err := s.LockConversation(ctx, tenantID, probe.ConversationID)
+	rn, err := s.LockAgentRunSkipLocked(ctx, tenantID, cand.RunID)
 	if err != nil {
-		return nil, err
-	}
-	var rn AgentRun
-	err = s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id,
-		generation_at_start, status, budget_snapshot, usage, stop_reason,
-		lease_until, deadline, policy_digest, knowledge_digest,
-		created_at, updated_at FROM agent_runs
-		WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, runID, tenantID).Scan(
-		&rn.ID, &rn.TenantID, &rn.ConversationID, &rn.GenerationAtStart,
-		&rn.Status, &rn.BudgetSnapshot, &rn.Usage, &rn.StopReason,
-		&rn.LeaseUntil, &rn.Deadline, &rn.PolicyDigest, &rn.KnowledgeDigest,
-		&rn.CreatedAt, &rn.UpdatedAt)
-	if err != nil {
-		return nil, notFound(err)
+		return nil, fmt.Errorf("%w: run: %v", ErrClaimSkip, err)
 	}
 	if rn.Status != RunRunning {
-		return nil, fmt.Errorf("%w: run %s is %s", ErrClaimDenied, runID, rn.Status)
+		return nil, fmt.Errorf("%w: run %s is %s", ErrClaimSkip, cand.RunID, rn.Status)
 	}
 	if rn.GenerationAtStart != conv.Generation || conv.State != ConvActiveAgent {
 		return nil, fmt.Errorf("%w: run stale (gen %d vs %d, conv %s)",
-			ErrClaimDenied, rn.GenerationAtStart, conv.Generation, conv.State)
+			ErrClaimSkip, rn.GenerationAtStart, conv.Generation, conv.State)
 	}
 	if rn.Deadline != nil && !time.Now().UTC().Before(*rn.Deadline) {
-		return nil, fmt.Errorf("%w: run past deadline", ErrClaimDenied)
+		return nil, fmt.Errorf("%w: run past deadline", ErrClaimSkip)
 	}
 	if rn.PolicyDigest == nil || rn.KnowledgeDigest == nil {
-		return nil, fmt.Errorf("%w: run never snapshotted", ErrClaimDenied)
+		return nil, fmt.Errorf("%w: run never snapshotted", ErrClaimSkip)
 	}
-	var cur AgentClaim
-	err = s.db.QueryRow(ctx, `SELECT run_id, tenant_id, epoch, token_hash,
-		expires_at, claimed_by FROM agent_claims
-		WHERE run_id = $1 AND tenant_id = $2 FOR UPDATE`,
-		runID, tenantID).Scan(&cur.RunID, &cur.TenantID, &cur.Epoch,
-		&cur.TokenHash, &cur.ExpiresAt, &cur.ClaimedBy)
 	now := time.Now().UTC()
-	switch {
-	case err != nil && !isNoRows(err):
-		return nil, err
-	case err == nil && now.Before(cur.ExpiresAt):
-		return nil, fmt.Errorf("%w: epoch %d live", ErrClaimConflict, cur.Epoch)
-	}
-	next := int64(1)
-	if err == nil {
-		next = cur.Epoch + 1
-	}
-	out := &AgentClaim{RunID: runID, TenantID: tenantID, Epoch: next,
+	out := &AgentClaim{RunID: cand.RunID, TenantID: tenantID,
 		TokenHash: tokenHash, ExpiresAt: now.Add(ttl), ClaimedBy: claimedBy}
-	if _, err := s.db.Exec(ctx, `INSERT INTO agent_claims
+	err = s.db.QueryRow(ctx, `INSERT INTO agent_claims
 		(run_id, tenant_id, epoch, token_hash, expires_at, claimed_by,
 		 created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-		ON CONFLICT (run_id) DO UPDATE SET epoch = $3, token_hash = $4,
-		expires_at = $5, claimed_by = $6, updated_at = $7`,
-		runID, tenantID, next, tokenHash, out.ExpiresAt, claimedBy, now); err != nil {
+		VALUES ($1, $2, 1, $3, $4, $5, $6, $6)
+		ON CONFLICT (run_id) DO UPDATE SET epoch = agent_claims.epoch + 1,
+		token_hash = $3, expires_at = $4, claimed_by = $5, updated_at = $6
+		WHERE agent_claims.expires_at <= now()
+		RETURNING epoch`,
+		cand.RunID, tenantID, tokenHash, out.ExpiresAt, claimedBy, now).Scan(&out.Epoch)
+	if err != nil {
+		if isNoRows(err) {
+			return nil, fmt.Errorf("%w: live claim elsewhere", ErrClaimSkip)
+		}
 		return nil, err
 	}
 	return out, nil
@@ -190,14 +174,17 @@ func (s *Store) LockClaim(ctx context.Context, tenantID, runID string) (*AgentCl
 	return c, nil
 }
 
-// FindDrainableRun returns one claimable run: dispatched (running),
-// digest-snapshotted, pre-deadline, generation-current, on an
-// active_agent conversation, with no live claim. SKIP LOCKED lets
-// concurrent drains race safely (exactly one wins each run). Call on
-// a tx-bound store; the caller claims the winner in the same tx.
-func (s *Store) FindDrainableRun(ctx context.Context, tenantID string) (string, error) {
-	var runID string
-	err := s.db.QueryRow(ctx, `SELECT r.id FROM agent_runs r
+// FindDrainCandidates lists maybe-claimable runs, oldest first:
+// dispatched (running), digest-snapshotted,
+// pre-deadline, generation-current, on an active_agent conversation,
+// with no live claim. Deliberately lock-free: selection takes NO
+// locks (a run-first lock here inverted the global conv → run →
+// claim order against writers and could deadlock reclaim-vs-write
+// races). Every candidate re-validates under conv → run → claim
+// locks inside TryClaimCandidate, so staleness only ever skips —
+// never mis-claims. Empty (not an error) when nothing qualifies.
+func (s *Store) FindDrainCandidates(ctx context.Context, tenantID string, limit int) ([]DrainCandidate, error) {
+	rows, err := s.db.Query(ctx, `SELECT r.id, r.conversation_id FROM agent_runs r
 		JOIN conversations c ON c.id = r.conversation_id AND c.tenant_id = r.tenant_id
 		LEFT JOIN agent_claims k ON k.run_id = r.id AND k.tenant_id = r.tenant_id
 		WHERE r.tenant_id = $1
@@ -207,12 +194,20 @@ func (s *Store) FindDrainableRun(ctx context.Context, tenantID string) (string, 
 		AND r.generation_at_start = c.generation
 		AND c.state = 'active_agent'
 		AND (k.run_id IS NULL OR k.expires_at <= now())
-		ORDER BY r.created_at, r.id LIMIT 1
-		FOR UPDATE OF r SKIP LOCKED`, tenantID).Scan(&runID)
+		ORDER BY r.created_at, r.id LIMIT $2`, tenantID, limit)
 	if err != nil {
-		return "", notFound(err)
+		return nil, err
 	}
-	return runID, nil
+	defer rows.Close()
+	var out []DrainCandidate
+	for rows.Next() {
+		var c DrainCandidate
+		if err := rows.Scan(&c.RunID, &c.ConvID); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // FinishRun transitions a running run to terminal (succeeded +

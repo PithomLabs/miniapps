@@ -1,16 +1,27 @@
-// Command serve runs Distance slice servers (D-P2-07):
+// Command serve runs Distance slices (D-P2-07, R3):
 //
-//	serve --role ui|core|agent --port PORT   one role (foreground)
-//	serve --all                              all three as child processes
+//	serve --role ui|core --port PORT   one server role (foreground)
+//	serve --role agent [agent flags] [-- extra agent flags...]
+//	                                     one agent invocation (foreground)
+//	serve --all                           supervise the ui + core servers
 //
-// DSN resolves as DISTANCE_DATABASE_URL (explicit wins) else ./.dev/dsn.
-// Ports come from --port (single) or DISTANCE_{UI,CORE,AGENT}_PORT with
-// 8081/8082/8083 defaults (--all). Bind conflicts fail loudly (no silent
-// port-picking). Logs carry ports and roles only, never DSN bytes.
+// Servers (ui/core) resolve their DSN as DISTANCE_DATABASE_URL
+// (explicit wins) else ./.dev/dsn and bind loopback only; bind
+// conflicts fail loudly (no silent port-picking). The Core server
+// mounts the Role 2b agent API (drain credential from
+// DISTANCE_AGENT_BOOTSTRAP, required on core). The agent role is
+// NOT a server: it launches the DB-free agent binary once (drain
+// one run, loop it, report, exit) and returns the agent's exit
+// code. --all supervises the two long-lived servers only:
+// one-shot agents run via explicit serve --role agent invocations
+// (redrain policy is separate scope, not a supervisor loop).
+//
+// Logs carry ports and roles only, never DSN or credential bytes.
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
@@ -18,13 +29,13 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	distancedb "github.com/PithomLabs/miniapps/distance/db"
-	"github.com/PithomLabs/miniapps/distance/fakes/model"
 	"github.com/PithomLabs/miniapps/distance/local"
 )
 
@@ -41,24 +52,39 @@ func resolveDSN() (string, error) {
 
 func main() {
 	role := flag.String("role", "", "ui|core|agent (single-role mode)")
-	port := flag.Int("port", 0, "loopback port (single-role mode)")
-	all := flag.Bool("all", false, "supervise all three roles")
+	port := flag.Int("port", 0, "loopback port (server roles only)")
+	all := flag.Bool("all", false, "supervise the ui + core servers")
+	agentBin := flag.String("agent-bin", "", "agent binary path (agent role; default: sibling, else PATH)")
+	coreURL := flag.String("core-url", "", "Core agent-service URL (agent role; default: loopback core port)")
+	tenant := flag.String("tenant", "", "tenant to drain (agent role; or DISTANCE_AGENT_TENANT)")
+	bootstrapEnv := flag.String("bootstrap-env", "", "NAME of the drain-credential env var (agent role; default DISTANCE_AGENT_BOOTSTRAP)")
 	flag.Parse()
 	if *all == (*role != "") {
-		fmt.Fprintln(os.Stderr, "usage: serve --all | serve --role R --port P")
+		usage()
 		os.Exit(2)
 	}
 	if *all {
 		os.Exit(supervise())
 	}
+	if *role == local.RoleAgent {
+		os.Exit(runAgent(*agentBin, *coreURL, *tenant, *bootstrapEnv, flag.Args()))
+	}
 	if *port <= 0 || *port > 65535 {
 		fmt.Fprintln(os.Stderr, "serve: --port must be 1..65535")
 		os.Exit(2)
 	}
-	os.Exit(runRole(*role, *port))
+	os.Exit(runServer(*role, *port))
 }
 
-func runRole(role string, port int) int {
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage:")
+	fmt.Fprintln(os.Stderr, "  serve --role ui|core --port P      one server (foreground)")
+	fmt.Fprintln(os.Stderr, "  serve --role agent [--agent-bin PATH] [--core-url URL] [--tenant T]")
+	fmt.Fprintln(os.Stderr, "        [--bootstrap-env NAME] [-- extra agent flags...]")
+	fmt.Fprintln(os.Stderr, "  serve --all                        supervise ui + core")
+}
+
+func runServer(role string, port int) int {
 	dsn, err := resolveDSN()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "serve:", err)
@@ -75,8 +101,16 @@ func runRole(role string, port int) int {
 		return 1
 	}
 	defer srv.Pool.Close()
-	if role == local.RoleAgent {
-		selfCheck()
+	if role == local.RoleCore {
+		boot := os.Getenv("DISTANCE_AGENT_BOOTSTRAP")
+		if boot == "" {
+			fmt.Fprintln(os.Stderr, "serve: core role requires DISTANCE_AGENT_BOOTSTRAP")
+			return 1
+		}
+		if err := srv.MountAgentAPI([]byte(boot)); err != nil {
+			fmt.Fprintln(os.Stderr, "serve: mount agent API:", err)
+			return 1
+		}
 	}
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 	ln, err := net.Listen("tcp", addr)
@@ -93,18 +127,100 @@ func runRole(role string, port int) int {
 	return 0
 }
 
-// selfCheck runs one fake model turn at agent startup (proves the fake
-// wires into a running process; usage logged, shapes only).
-func selfCheck() {
-	f := &model.Fake{ModelID: "startup-selfcheck", Script: []model.Turn{
-		{Text: "ready", Usage: model.Usage{TokensIn: 1, TokensOut: 1}},
-	}}
-	t, err := f.Complete("startup")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "serve: agent self-check failed:", err)
-		os.Exit(1)
+// runAgent launches one agent invocation and returns its exit code
+// (0 done/stopped/no_work, 1 error, 2 fenced). extra passes through
+// to the agent verbatim (flags after --: --model-script,
+// --max-turns, ...). The drain credential travels by INHERITED env
+// under its existing name — serve never reads the value.
+func runAgent(binFlag, coreFlag, tenantFlag, bootFlag string, extra []string) int {
+	portSet := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "port" {
+			portSet = true
+		}
+	})
+	if portSet {
+		fmt.Fprintln(os.Stderr, "serve: --port is server-only (the agent role takes no port)")
+		return 2
 	}
-	fmt.Printf("serve: agent self-check ok (usage %+v)\n", t.Usage)
+	bin, err := resolveAgentBin(binFlag)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "serve:", err)
+		return 1
+	}
+	coreURL := coreFlag
+	if coreURL == "" {
+		coreURL = os.Getenv("DISTANCE_CORE_URL")
+	}
+	if coreURL == "" {
+		coreURL = "http://" + net.JoinHostPort("127.0.0.1", envOr("DISTANCE_CORE_PORT", "8082"))
+	}
+	tenant := tenantFlag
+	if tenant == "" {
+		tenant = os.Getenv("DISTANCE_AGENT_TENANT")
+	}
+	if tenant == "" {
+		fmt.Fprintln(os.Stderr, "serve: agent role requires --tenant (or DISTANCE_AGENT_TENANT)")
+		return 2
+	}
+	bootName := bootFlag
+	if bootName == "" {
+		bootName = "DISTANCE_AGENT_BOOTSTRAP"
+	}
+	args := []string{"--core-url", coreURL, "--tenant", tenant, "--bootstrap-env", bootName}
+	args = append(args, extra...)
+	cmd := exec.Command(bin, args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	// Forward shutdown to the child: it stops its loop cleanly
+	// (reclaim resumes after restart) and serve exits with its code.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sig)
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintln(os.Stderr, "serve: start agent:", err)
+		return 1
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			select {
+			case s := <-sig:
+				_ = cmd.Process.Signal(s)
+			case <-done:
+				return
+			}
+		}
+	}()
+	if err := cmd.Wait(); err == nil {
+		return 0
+	} else {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ee.ExitCode()
+		}
+		fmt.Fprintln(os.Stderr, "serve: agent wait:", err)
+		return 1
+	}
+}
+
+// resolveAgentBin finds the agent binary: explicit flag wins, then
+// the sibling next to the serve executable (co-located layout),
+// then PATH.
+func resolveAgentBin(flagVal string) (string, error) {
+	if flagVal != "" {
+		return flagVal, nil
+	}
+	if self, err := os.Executable(); err == nil {
+		sib := filepath.Join(filepath.Dir(self), "agent")
+		if fi, err := os.Stat(sib); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+			return sib, nil
+		}
+	}
+	if p, err := exec.LookPath("agent"); err == nil {
+		return p, nil
+	}
+	return "", fmt.Errorf("agent binary not found (pass --agent-bin)")
 }
 
 func supervise() int {
@@ -120,7 +236,6 @@ func supervise() int {
 	kids := []child{
 		{local.RoleUI, envOr("DISTANCE_UI_PORT", "8081")},
 		{local.RoleCore, envOr("DISTANCE_CORE_PORT", "8082")},
-		{local.RoleAgent, envOr("DISTANCE_AGENT_PORT", "8083")},
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
