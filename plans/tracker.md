@@ -14,5 +14,5 @@
 | D-P1-10 | Old Studio example content removal | done | plans/evidence/d-p1-10/removal-proof.json |
 | D-P1-11 | Golden SDK mirror verification (D2 confirmation) | done | plans/evidence/d-p1-11/mirror-proof.json |
 
-Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
+Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later merged.
 P2 cards file next (A-18 prep precedent).
