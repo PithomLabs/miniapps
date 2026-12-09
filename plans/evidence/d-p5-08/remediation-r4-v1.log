@@ -1,0 +1,19 @@
+=== cmd: R4 drain lock-order battery (claim happy/eligibility/single-winner, reclaim-vs-write stress, lock-order pair)
+=== via: ./scripts/runtime/test-db.sh ./distance/db/store/ DISTANCE_TEST_DATABASE_URL -run 'TestDrain|TestConcurrentReclaimNoDeadlock|TestLockOrder' -v (disposable Docker PG18, -race, reaped after)
+=== base: 50bd6b6 distance/p5-agent-runtime
+=== date: 2026-12-09T22:04:28Z
+=== RUN   TestDrainClaimHappy
+--- PASS: TestDrainClaimHappy (0.54s)
+=== RUN   TestDrainClaimEligibility
+--- PASS: TestDrainClaimEligibility (0.10s)
+=== RUN   TestDrainConcurrentSingleWinner
+--- PASS: TestDrainConcurrentSingleWinner (0.05s)
+=== RUN   TestConcurrentReclaimNoDeadlock
+--- PASS: TestConcurrentReclaimNoDeadlock (0.32s)
+=== RUN   TestLockOrderInvertedDeadlocks
+--- PASS: TestLockOrderInvertedDeadlocks (1.02s)
+=== RUN   TestLockOrderAlignedSerializes
+--- PASS: TestLockOrderAlignedSerializes (0.02s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/store	3.071s
+=== exit: 0

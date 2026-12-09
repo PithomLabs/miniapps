@@ -28,7 +28,8 @@ var kernelTables = []string{
 }
 var a12Tables = []string{
 	"tenants", "projects", "users",
-	"reconcile_records", // P4 addition (D-P4-04), not A-12
+	"reconcile_records",                               // P4 addition (D-P4-04), not A-12
+	"agent_claims", "agent_turns", "turn_checkpoints", // P5 (D-P5-02)
 	"contacts", "channel_identities",
 	"conversations", "messages", "interaction_events",
 	"tickets", "ticket_notes",
@@ -93,6 +94,11 @@ func TestSchemaA12Inventory(t *testing.T) {
 // TestSchemaFKIndexCoverage enforces the A-12 index discipline from the
 // catalog: every foreign key must have a covering index with the FK
 // columns leftmost. Unindexed FKs lock whole tables on parent updates.
+// NOTE (D-P5-02): indkey casts to a 0-based int2[], so the leftmost-N
+// slice is [0:N-1], not [0:N] — the old form compared N+1 elements
+// and only passed because every pre-P5 PK was single-column. The
+// assertion (covering index required) is unchanged; only the
+// detector's arithmetic was fixed.
 func TestSchemaFKIndexCoverage(t *testing.T) {
 	dsn := testDSN(t)
 	ctx, cancel := ctxTest()
@@ -112,7 +118,7 @@ func TestSchemaFKIndexCoverage(t *testing.T) {
 		AND NOT EXISTS (
 			SELECT 1 FROM pg_index i
 			WHERE i.indrelid = c.conrelid
-			AND (i.indkey::int2[])[0:array_length(c.conkey, 1)] = c.conkey::int2[]
+			AND (i.indkey::int2[])[0:array_length(c.conkey, 1)-1] = c.conkey::int2[]
 		)`)
 	if err != nil {
 		t.Fatal(err)

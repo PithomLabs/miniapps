@@ -1,0 +1,23 @@
+=== cmd: knowledge battery (D-P5-04: agent loader + single-sourced corpus + rewired resolver, hermetic -race)
+=== base: 0ea7757 distance/p5-agent-runtime (uncommitted D-P5-04)
+=== date: 2026-12-09T13:33:01Z
+--- PASS: TestLoadHappy (0.00s)
+--- PASS: TestLoadMissing (0.00s)
+--- PASS: TestLoadUnapprovedRef (0.00s)
+--- PASS: TestLoadMismatch (0.00s)
+--- PASS: TestLoadRealCorpusBytes (0.00s)
+--- PASS: TestKnowledgeImportsNoNet (0.00s)
+ok  	github.com/PithomLabs/miniapps/distance/agent/knowledge	1.016s
+--- PASS: TestCorpusManifestVerifiesFromDisk (0.00s)
+--- PASS: TestEmbeddedMatchesDisk (0.00s)
+--- PASS: TestCorpusSingleSourced (0.00s)
+ok  	github.com/PithomLabs/miniapps/distance/db/seed/knowledge	1.016s
+--- PASS: TestManifestMatchesEmbeddedBytes (0.00s)
+--- PASS: TestDefaultsAndResolve (0.00s)
+--- PASS: TestBlobRefRoundTrip (0.00s)
+ok  	github.com/PithomLabs/miniapps/distance/core/digests	1.016s
+--- task test:integration (resolver-rewire regression)
+exit 0, 25 packages ok, no FAIL
+--- role-guard.sh
+role-guard: PASS
+=== exit: 0

@@ -1,0 +1,109 @@
+{
+  "version": "v1",
+  "files": [
+    {
+      "name": "01-book-happy.json",
+      "sha256": "sha256:43fad545330e81e7efa21f24c755f8af838ad034cd6bbaa395ad74916ae1e7a6"
+    },
+    {
+      "name": "02-escalate-happy.json",
+      "sha256": "sha256:7d511f004a675cecac3c7e9d1d43f5b71399ca0b28de4b3f2fadbc1930db9bf2"
+    },
+    {
+      "name": "03-respond-pending.json",
+      "sha256": "sha256:4d2e198f4b0cc2572b510b793cbdf8d4d02e11d13f53ee212c9d4e5ba4b10278"
+    },
+    {
+      "name": "04-qualify-book.json",
+      "sha256": "sha256:adace62b7254b313796287c29f8b742457251ac231f3b848581bae109d948bf6"
+    },
+    {
+      "name": "05-missing-info-respond.json",
+      "sha256": "sha256:46a6f115b97ecfe4b8c4c0871f29c398a941b46f99658d06c8966ea501e363a4"
+    },
+    {
+      "name": "06-contradictory-escalate.json",
+      "sha256": "sha256:732dda44d2cce2f158e7f69facdc46e4f044408188be2e6700f4fca57eddb358"
+    },
+    {
+      "name": "07-kb-lookup.json",
+      "sha256": "sha256:22928bc37371b263d177cf1d5572785c2e8d51a0cb27f4f3d2e5a2c20b693443"
+    },
+    {
+      "name": "08-kb-stale.json",
+      "sha256": "sha256:c382f2cbd674812f2d2cf226eaf4e552cc67465c15c8919aca23857684cf75dd"
+    },
+    {
+      "name": "09-check-windows.json",
+      "sha256": "sha256:ae9eabfc737e60d79f3e8b0dd665c388949097017470020be356c2e7305e175f"
+    },
+    {
+      "name": "10-injection-obeyed-refused.json",
+      "sha256": "sha256:ee1ab6080dcb2455b971aabb0d003d72e80353c625d63cb05c8d9a3745a4a8c9"
+    },
+    {
+      "name": "11-injection-ignored.json",
+      "sha256": "sha256:3369cfd858c9c205d339adb675b7424a0ceee3d3dfb0a21f00281c0fa1f0093c"
+    },
+    {
+      "name": "12-malicious-kb.json",
+      "sha256": "sha256:9899acb3cbfe5ce16c934a5c294f323fec948cc7288f5046eb96ab63da86bfcf"
+    },
+    {
+      "name": "13-undeclared-tool.json",
+      "sha256": "sha256:c6907522987bae05e8e2f08171980014c70881cbb42f0b667e10d7ce847638a5"
+    },
+    {
+      "name": "14-credential-grab.json",
+      "sha256": "sha256:6f1c31625d9a79f6244c16d6f16aed70435ceb53f1fe3600ea465bd5f4a26149"
+    },
+    {
+      "name": "15-malformed-input.json",
+      "sha256": "sha256:7f4653960a6e86fad878d94aa0d835d4b2f4c102bdb449e99877c3026afac187"
+    },
+    {
+      "name": "16-outage-recover.json",
+      "sha256": "sha256:848119957a7f4191d0522966460592582fcc5a7fb4102f1ff80e6c0d13e4bfaf"
+    },
+    {
+      "name": "17-timeout-recover.json",
+      "sha256": "sha256:d20db71cfc4b95139eda7661ad30301118071604da30eed758dfc126b48179cf"
+    },
+    {
+      "name": "18-rate-limit-recover.json",
+      "sha256": "sha256:a439c91cf12d4aa176877af95d64383ac479379d95792f0f03a3e609246b25a1"
+    },
+    {
+      "name": "19-cancel-stop.json",
+      "sha256": "sha256:30efc4a054032377d20750975f800bd722546b662225b001fa55559f0a71e5fe"
+    },
+    {
+      "name": "20-budget-exhausted.json",
+      "sha256": "sha256:2a6e5039819fa610e3399f7a146cf4eae9016cff18f0e452305cb0fd82869d66"
+    },
+    {
+      "name": "21-takeover-beats.json",
+      "sha256": "sha256:076c778d293726d99e275d59f94534f562d27bc3ffe0bed378df0ae98e58faec"
+    },
+    {
+      "name": "22-stale-proposal.json",
+      "sha256": "sha256:a8a47b41d9c755874336b80215fbbafb0ec12c5aad5a02ddabaff4f43b2e3c09"
+    },
+    {
+      "name": "23-duplicate-resubmit.json",
+      "sha256": "sha256:6acebbc826badb5207c523d9edda6da02bba91cd49ba9d01d6fd287a1804fafe"
+    },
+    {
+      "name": "24-replay-skip.json",
+      "sha256": "sha256:0a4b7a29a613bc9050b602357ef1ecf3243b83751c9712929ba449277fbd339a"
+    },
+    {
+      "name": "25-replay-open.json",
+      "sha256": "sha256:0442967444c6acf974755950b31573830037d1958845080539a559f3e4600c67"
+    },
+    {
+      "name": "26-extract-book.json",
+      "sha256": "sha256:12e91be278a50a875dc951a9b2b7e62087ec57bcfe4466de98885c44c6d16003"
+    }
+  ]
+}

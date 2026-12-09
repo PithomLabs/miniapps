@@ -1,0 +1,11 @@
+=== cmd: finish/checkpoint API legs (D-P5-06 Core additions, disposable Docker PG18, -race)
+=== via: ./scripts/runtime/test-db.sh . DISTANCE_TEST_DATABASE_URL -run <legs> -count=1 -v
+=== base: 5f637e0 distance/p5-agent-runtime (uncommitted D-P5-06)
+=== date: 2026-12-09T14:35:18Z
+--- PASS: TestContextServesCheckpoint (0.54s)
+--- PASS: TestProposeBookIdempotent (0.12s)
+--- PASS: TestFinish (0.04s)
+--- PASS: TestFinishStopped (0.04s)
+--- PASS: TestFinishFenced (0.02s)
+--- PASS: TestCriticalReplayLostResponse (0.06s)
+=== exit: 0

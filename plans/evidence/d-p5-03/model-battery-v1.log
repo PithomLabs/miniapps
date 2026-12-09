@@ -1,0 +1,19 @@
+=== cmd: model battery (D-P5-03: interface + scripted fake + connector stub, hermetic -race)
+=== base: 8238053 distance/p5-agent-runtime (uncommitted D-P5-03)
+=== date: 2026-12-09T13:27:05Z
+--- PASS: TestFakeHappyPath (0.00s)
+--- PASS: TestFakeExhausted (0.00s)
+--- PASS: TestFakeFailureScripts (0.00s)
+--- PASS: TestFakeTimeoutAndCancel (0.04s)
+--- PASS: TestFakeLatencySuccess (0.01s)
+--- PASS: TestJournalHoldsNoContent (0.00s)
+--- PASS: TestConnectorRefuses (0.00s)
+--- PASS: TestConnectorHasNoCredentialField (0.00s)
+--- PASS: TestConnectorImportsNoNet (0.00s)
+--- PASS: TestFakeConcurrent (0.00s)
+ok  	github.com/PithomLabs/miniapps/distance/agent/model	1.067s
+--- dsn-guard.sh
+dsn-guard: PASS
+--- role-guard.sh
+role-guard: PASS
+=== exit: 0

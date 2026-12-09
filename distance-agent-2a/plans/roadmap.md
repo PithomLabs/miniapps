@@ -134,3 +134,18 @@ Studio creates and governs the software. Core owns business authority. The agent
 The ultimate goal is not merely to build a chatbot. It is to demonstrate that Miniapp Studio can produce, govern, and deploy an AI agent alongside a deterministic business system, with durable effects and human control.
 
 **My recommendation:** reconcile the progress records, then move to a P4 GO decision. P4 is the right next phase, but remains unauthorized until you explicitly approve it. [SUPERSEDED 2026-12-09: P4 was authorized, implemented, and is in PR #6 awaiting review and merge.]
+
+## P5 authorization record (2026-12-09, append-only)
+
+- P4 merged through PR #6 (merge commit `980a959`); cards D-P4-01..08 accepted.
+- P5 (Role 2a agent runtime) is the current authorized phase on branch `distance/p5-agent-runtime`; cards D-P5-01..08.
+- P6–P13 remain unauthorized. API v3/AP1 is the platform direction with honest per-surface mapping; the carried AP1-B1 Gate 1 booking-state gap stands (no v3 booking persistence/readback).
+- G3b live Connector facts remain an owner-controlled prerequisite (live legs OWNER ACTION).
+- D-P5-02 done 2026-12-09: Core agent-service API (claims, checkpoint, proposals, digests, availability) with 21-test API battery + critical lost-response replay proof; evidence in `plans/evidence/d-p5-02/`.
+- D-P5-03 done 2026-12-09: agent model boundary (provider interface, scripted fake, keyless connector stub) 10/10 hermetic; evidence in `plans/evidence/d-p5-03/`.
+- D-P5-04 done 2026-12-09: pinned knowledge loads (agent verifier + single-sourced seed corpus, resolver rewired) 12/12 hermetic, integration 25 ok; evidence in `plans/evidence/d-p5-04/`.
+- D-P5-05 done 2026-12-09: six v1 tools + Core boundary (v1-mirror strictness pinned behaviorally, receipts recorded, no agent-side effects) 15/15 hermetic; evidence in `plans/evidence/d-p5-05/`.
+- D-P5-06 done 2026-12-09: turn loop + client + entrypoint + finish endpoint + SIGKILL drills (43 hermetic + 6 live legs, integration 29 ok); evidence in `plans/evidence/d-p5-06/`.
+- D-P5-07 done 2026-12-09: budgets/usage (cooperative stop, exact reporting, pause/resume) + 26-case eval corpus (pinned SHA, `agent:eval`) + frozen G3b request; evidence in `plans/evidence/d-p5-07/`.
+- D-P5-08 done 2026-12-09: acceptance (live end-to-end, per-commit fresh validation, report + §14 packet); PR opened, STOP unmerged; evidence in `plans/evidence/d-p5-08/`.
+- P5 PR #7 https://github.com/PithomLabs/miniapps/pull/7 opened from `0eb9b41` (base `980a959`); review requested, merge pending explicit owner approval; P6 unauthorized.

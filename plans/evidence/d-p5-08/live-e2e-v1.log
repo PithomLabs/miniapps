@@ -1,0 +1,7 @@
+=== cmd: live end-to-end (D-P5-08: real loop -> real API -> real PG18)
+=== via: ./scripts/runtime/test-db.sh . DISTANCE_TEST_DATABASE_URL -run TestLoopLiveEndToEnd -count=1 -v (disposable Docker PG18, -race, reaped after)
+=== base: 6e8a336 distance/p5-agent-runtime (uncommitted D-P5-08)
+=== date: 2026-12-09T15:14:06Z
+--- PASS: TestLoopLiveEndToEnd (0.57s)
+ok  	github.com/PithomLabs/miniapps/distance/agent/turn	1.585s
+=== exit: 0

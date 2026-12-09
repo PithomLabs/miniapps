@@ -1,0 +1,19 @@
+=== cmd: guard regression tests (D-P5-01)
+=== base: 980a959 distance/p5-agent-runtime (uncommitted D-P5-01)
+=== date: 2026-12-09T11:52:25Z
+=== RUN   TestRoleGuardAllowlistCoversTree
+--- PASS: TestRoleGuardAllowlistCoversTree (0.00s)
+=== RUN   TestRoleGuardForbidsPlanningRoots
+--- PASS: TestRoleGuardForbidsPlanningRoots (0.00s)
+=== RUN   TestRoleGuardScriptPasses
+--- PASS: TestRoleGuardScriptPasses (0.24s)
+=== RUN   TestAgentImportDirectionCleanTree
+    roleguard_test.go:126: distance/agent/ absent: nothing to check yet
+--- PASS: TestAgentImportDirectionCleanTree (0.00s)
+=== RUN   TestRoleGuardRejectsAgentViolations
+--- PASS: TestRoleGuardRejectsAgentViolations (0.02s)
+=== RUN   TestRoleGuardAcceptsCleanAgent
+--- PASS: TestRoleGuardAcceptsCleanAgent (0.02s)
+PASS
+ok  	github.com/PithomLabs/miniapps/scripts	0.293s
+=== exit: 0

@@ -1,0 +1,17 @@
+=== cmd: per-commit fresh validation (D-P5-08: detached worktree /tmp/p5-fresh, build+unit per SHA)
+=== base: distance/p5-agent-runtime @0eb9b41 (8 P5 commits over 980a959)
+=== date: 2026-12-09T15:20:27Z
+66d21b0 build=0 unit=0 (D-P5-01)
+8238053 build=0 unit=0 (D-P5-02)
+0ea7757 build=0 unit=0 (D-P5-03)
+cc9d795 build=0 unit=0 (D-P5-04)
+5f637e0 build=0 unit=0 (D-P5-05)
+e035790 build=0 unit=0 (D-P5-06)
+6e8a336 build=0 unit=0 (D-P5-07)
+0eb9b41 build=0 unit=0 (D-P5-08)
+--- full gates on HEAD in the fresh tree:
+integration: exit 0, 30 packages ok, no FAIL
+lifecycle: PASS
+agent:eval: 26/26, corpus=sha256:60c85b4ed8d91b0f03fef44c7c0cdbf1157207dd6444d88ac6d1cf8266668703 (reproduces worktree digest exactly)
+role-guard: PASS; dsn-guard: PASS; evidence:collect: PASS
+=== exit: 0

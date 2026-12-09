@@ -26,6 +26,19 @@ func key(prefix string, parts ...string) string {
 	return prefix + "/" + strings.Join(esc, "/")
 }
 
+// ToolCallKey derives the stable tool_calls row ID for one run +
+// tool call (shared scheme: the P4 receiver and the P5 convergent
+// writer must address the same row).
+func ToolCallKey(runID, toolCallID string) string {
+	return key("tc", runID, toolCallID)
+}
+
+// RunEventKey derives the stable interaction_events row ID for one
+// run + agent event (same shared-scheme note as ToolCallKey).
+func RunEventKey(runID, eventID string) string {
+	return key("cb", runID, eventID)
+}
+
 // RecordToolResult persists one tool result idempotently: the row ID
 // is namespaced per run (agents may reuse bare tool_call_ids across
 // runs), the first outcome wins, repeats converge to the recorded
@@ -35,7 +48,7 @@ func (r *Receiver) RecordToolResult(ctx context.Context, tenant, runID, tool, to
 	if tenant == "" || runID == "" || toolCallID == "" {
 		return false, nil, fmt.Errorf("callbacks: tenant, run, and tool_call required")
 	}
-	id := key("tc", runID, toolCallID)
+	id := ToolCallKey(runID, toolCallID)
 	_, err = r.Store.RecordToolCall(ctx, tenant, id, runID, tool, []byte("{}"))
 	if err != nil && !errors.Is(err, store.ErrAlreadyExists) {
 		return false, nil, err
@@ -54,7 +67,7 @@ func (r *Receiver) RecordRunEvent(ctx context.Context, tenant, runID, eventID, k
 	if err != nil {
 		return false, err
 	}
-	_, err = r.Store.RecordEvent(ctx, tenant, key("cb", runID, eventID), rn.ConversationID, kind, payload)
+	_, err = r.Store.RecordEvent(ctx, tenant, RunEventKey(runID, eventID), rn.ConversationID, kind, payload)
 	if err != nil {
 		if errors.Is(err, store.ErrAlreadyExists) {
 			return false, nil

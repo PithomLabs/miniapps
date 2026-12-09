@@ -2,7 +2,8 @@
 # role-guard.sh — enforce the R-0 placement ruling + Role 2a/2b boundaries.
 # Fails closed on: Go implementation outside ruled locations; contract
 # impurity (v1 must import stdlib only); fakes imported outside tests +
-# dev tooling; premature Role 2a implementation (P5 owns it, not P4).
+# dev tooling; Role 2a code outside distance/agent/; database-capable
+# imports in agent production code (P5: agent holds no DB handles).
 # Style follows dsn-guard.sh/spec-guard.sh (same CI guard job).
 set -uo pipefail
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -42,16 +43,29 @@ done < <(cd "$ROOT" && grep -rln 'distance/fakes' --include='*.go' . 2>/dev/null
   | grep -v '^\./\.git/' | grep -v '/third_party/' | grep -v '_test\.go$' \
   | grep -v '^\./distance/fakes/' | grep -v '^\./distance/local/' | sed 's|^\./||')
 
-# 4. No premature Role 2a implementation: distance/agent/ must not exist
-# (P5), and agent-runtime symbols must appear only in fixtures/tests.
-if [ -e "$ROOT/distance/agent" ]; then
-  echo "role-guard: distance/agent/ exists before P5 authorization"; fail=1
-fi
+# 4. Role 2a lives ONLY in distance/agent/ (P5 owns it): agent-runtime
+# symbols in production code must sit under distance/agent/ (fixtures
+# and tests exempt everywhere, as before).
 while IFS= read -r f; do
-  echo "role-guard: agent-runtime symbol outside fixtures/tests: $f"; fail=1
+  echo "role-guard: agent-runtime symbol outside distance/agent/: $f"; fail=1
 done < <(cd "$ROOT" && grep -rliE 'openai|anthropic|chatcompletion|systemprompt|prompttemplate|\bllm\b' --include='*.go' . 2>/dev/null \
   | grep -v '^\./\.git/' | grep -v '/third_party/' | grep -v '_test\.go$' \
-  | grep -v '^\./distance/fakes/' | sed 's|^\./||')
+  | grep -v '^\./distance/fakes/' | grep -v '^\./distance/agent/' | sed 's|^\./||')
+
+# 5. Agent production code is database-free (P5): no pgx/database-sql,
+# no distance/db, no distance/core implementations (the v1 contract
+# alone is allowed), no DB-bearing local packages, no Studio modules
+# at all (the agent needs nothing from Studio in P5 — HTTP + v1 only).
+# Applies to non-test .go under distance/agent/; tests stay exempt.
+while IFS= read -r f; do
+  while IFS= read -r imp; do
+    case "$imp" in
+      *distance/core/runtime/v1*) continue ;; # the one Core exception
+    esac
+    echo "role-guard: forbidden agent import in $f: $imp"; fail=1
+  done < <(grep -hEo '^[[:space:]]*(import[[:space:]]+)?([A-Za-z0-9_.]+[[:space:]]+)?"[^"]+"' "$ROOT/$f" 2>/dev/null \
+    | grep -E 'jackc/pgx|database/sql|miniapp-studio|distance/db|distance/core/|distance/local' | sort -u)
+done < <(cd "$ROOT" && [ -d distance/agent ] && find distance/agent -name '*.go' -not -name '*_test.go' 2>/dev/null | sed 's|^\./||'; true)
 
 [ "$fail" -eq 0 ] && echo "role-guard: PASS" || echo "role-guard: FAIL"
 exit "$fail"

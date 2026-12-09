@@ -75,3 +75,13 @@ Current phase row amendments (the table above keeps its P0-era text):
 | P2 | SUPERSEDED: merged via PR #4 | commit `1a07ab0`, merge `76920c2c` |
 | P3 | SUPERSEDED: accepted + merged via PR #4, addendum via PR #5 | report + addendum in `distance-agent-2a/plans/studio-integration-p3-report.md` |
 | P4 | ACTIVE (owner GO 2026-12-09) | branch `distance/p4-core-durability`; cards D-P4-01..08 |
+| P4 | SUPERSEDED: merged via PR #6 | merge `980a959`; report + remediation + booking-fencing evidence in `plans/evidence/d-p4-08/` |
+| P5 | ACTIVE (owner GO 2026-12-09, prompt5) | branch `distance/p5-agent-runtime`; cards D-P5-01..08; P6–P13 unauthorized |
+| P5 | D-P5-01..02 done 2026-12-09 | arch + Core agent-service API green (evidence `plans/evidence/d-p5-02/`); D-P5-03 next |
+| P5 | D-P5-03 done 2026-12-09 | agent model boundary green (evidence `plans/evidence/d-p5-03/`); D-P5-04 next |
+| P5 | D-P5-04 done 2026-12-09 | pinned knowledge loads green (evidence `plans/evidence/d-p5-04/`); D-P5-05 next |
+| P5 | D-P5-05 done 2026-12-09 | six tools + boundary green (evidence `plans/evidence/d-p5-05/`); D-P5-06 next |
+| P5 | D-P5-06 done 2026-12-09 | turn loop + lifecycle green (evidence `plans/evidence/d-p5-06/`); D-P5-07 next |
+| P5 | D-P5-07 done 2026-12-09 | budgets/eval/adversarial green (evidence `plans/evidence/d-p5-07/`); D-P5-08 next |
+| P5 | D-P5-08 done 2026-12-09 | acceptance + report + review-ready PR, STOP unmerged (evidence `plans/evidence/d-p5-08/`); P6 unauthorized |
+| P5 | PR #7 opened 2026-12-09 | https://github.com/PithomLabs/miniapps/pull/7 from `0eb9b41` onto `980a959`; merge pending owner approval |

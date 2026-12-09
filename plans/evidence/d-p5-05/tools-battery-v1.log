@@ -1,0 +1,22 @@
+=== cmd: tools battery (D-P5-05: six v1 tools + Core boundary, hermetic -race)
+=== base: cc9d795 distance/p5-agent-runtime (uncommitted D-P5-05)
+=== date: 2026-12-09T13:39:12Z
+--- PASS: TestRunnerBindingsValidation (0.00s)
+--- PASS: TestKBHappy (0.00s)
+--- PASS: TestKBEmptyAndRefusals (0.00s)
+--- PASS: TestExtractHappy (0.00s)
+--- PASS: TestExtractRefusals (0.00s)
+--- PASS: TestCheckHappy (0.00s)
+--- PASS: TestCheckRefusals (0.00s)
+--- PASS: TestCheckTimeout (0.02s)
+--- PASS: TestProposeBook (0.00s)
+--- PASS: TestProposeReceipts (0.00s)
+--- PASS: TestProposeRefusals (0.00s)
+--- PASS: TestNoEffectAgentSide (0.00s)
+--- PASS: TestExecGuards (0.00s)
+--- PASS: TestV1Alignment (0.00s)
+--- PASS: TestNoBannedCapabilities (0.00s)
+ok  	github.com/PithomLabs/miniapps/distance/agent/tools	1.044s
+--- role-guard.sh
+role-guard: PASS
+=== exit: 0

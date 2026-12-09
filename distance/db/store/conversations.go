@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -40,6 +41,10 @@ const (
 )
 
 // Message is one inbound/outbound utterance on a conversation.
+// Status/ProposalRef are the P5 proposal markers: agent-proposed
+// replies are stored pending + undelivered with a stable proposal
+// reference (P6 owns channel delivery). NULL status = legacy or
+// traffic message, never a proposal.
 type Message struct {
 	ID             string
 	TenantID       string
@@ -49,6 +54,8 @@ type Message struct {
 	ThreadRef      string
 	Body           string
 	SentAt         time.Time
+	Status         *string
+	ProposalRef    *string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -138,6 +145,21 @@ func (s *Store) classifyConvWrite(ctx context.Context, tenantID, convID string) 
 // LockConversation reads one conversation holding a row lock (FOR
 // UPDATE). Tx-only: call on a WithTx store inside the transition that
 // owns the lock scope (A-10 serialization).
+func (s *Store) LockConversationSkipLocked(ctx context.Context, tenantID, id string) (*Conversation, error) {
+	c := &Conversation{}
+	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, project_id, contact_id,
+		state, generation, policy_digest, knowledge_digest, created_at, updated_at
+		FROM conversations WHERE id = $1 AND tenant_id = $2 FOR UPDATE SKIP LOCKED`,
+		id, tenantID).Scan(
+		&c.ID, &c.TenantID, &c.ProjectID, &c.ContactID, &c.State,
+		&c.Generation, &c.PolicyDigest, &c.KnowledgeDigest,
+		&c.CreatedAt, &c.UpdatedAt)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return c, nil
+}
+
 func (s *Store) LockConversation(ctx context.Context, tenantID, id string) (*Conversation, error) {
 	c := &Conversation{}
 	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, project_id, contact_id,
@@ -267,11 +289,88 @@ func (s *Store) AppendMessage(ctx context.Context, tenantID, id, conversationID,
 	return m, nil
 }
 
+// ProposeResponseMessage stores one agent-proposed reply as an
+// explicitly pending, undelivered proposal with a stable reference.
+// Convergent: same proposal_ref returns the recorded row (identical
+// body required — conflicting content is ErrCheckpointConflict, never
+// a second message). Nothing here enqueues delivery (P6 owns it).
+func (s *Store) ProposeResponseMessage(ctx context.Context, tenantID, id, conversationID, channel, threadRef, body, proposalRef string) (*Message, error) {
+	m := &Message{ID: id, TenantID: tenantID, ConversationID: conversationID,
+		Direction: MsgOut, Channel: channel, ThreadRef: threadRef, Body: body}
+	now := nowUTC()
+	m.SentAt = now
+	pending := "pending"
+	m.Status = &pending
+	m.ProposalRef = &proposalRef
+	err := s.db.QueryRow(ctx, `INSERT INTO messages
+		(id, tenant_id, conversation_id, direction, channel, thread_ref,
+		 body, sent_at, status, proposal_ref, created_at, updated_at)
+		SELECT $1, $2, $3, 'out', $4, NULLIF($5, ''), $6, $7, 'pending', $8, $7, $7
+		WHERE EXISTS
+		(SELECT 1 FROM conversations
+			WHERE id = $3 AND tenant_id = $2 AND state != 'closed')
+		ON CONFLICT (proposal_ref) DO NOTHING
+		RETURNING created_at, updated_at`,
+		id, tenantID, conversationID, channel, threadRef, body, now,
+		proposalRef).Scan(&m.CreatedAt, &m.UpdatedAt)
+	if err != nil {
+		if isUnique(err) {
+			return nil, ErrAlreadyExists
+		}
+		if isNoRows(err) {
+			return s.resolveProposalRef(ctx, tenantID, conversationID, proposalRef, body)
+		}
+		return nil, err
+	}
+	return m, nil
+}
+
+// resolveProposalRef converges a duplicate proposal submission: same
+// reference + identical body returns the recorded row; differing
+// body is a content conflict. A missing row with no conflicting
+// reference means the conversation write itself was refused.
+func (s *Store) resolveProposalRef(ctx context.Context, tenantID, conversationID, proposalRef, body string) (*Message, error) {
+	m := &Message{}
+	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id,
+		direction, channel, COALESCE(thread_ref, ''), body, sent_at,
+		status, proposal_ref, created_at, updated_at FROM messages
+		WHERE proposal_ref = $1 AND tenant_id = $2`,
+		proposalRef, tenantID).Scan(&m.ID, &m.TenantID, &m.ConversationID,
+		&m.Direction, &m.Channel, &m.ThreadRef, &m.Body, &m.SentAt,
+		&m.Status, &m.ProposalRef, &m.CreatedAt, &m.UpdatedAt)
+	if err != nil {
+		if isNoRows(err) {
+			return nil, s.classifyConvWrite(ctx, tenantID, conversationID)
+		}
+		return nil, err
+	}
+	if m.Body != body {
+		return nil, fmt.Errorf("%w: %s", ErrCheckpointConflict, proposalRef)
+	}
+	return m, nil
+}
+
+// GetMessage reads one message by ID; cross-tenant is NotFound.
+func (s *Store) GetMessage(ctx context.Context, tenantID, id string) (*Message, error) {
+	m := &Message{}
+	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id,
+		direction, channel, COALESCE(thread_ref, ''), body, sent_at,
+		status, proposal_ref, created_at, updated_at FROM messages
+		WHERE id = $1 AND tenant_id = $2`,
+		id, tenantID).Scan(&m.ID, &m.TenantID, &m.ConversationID,
+		&m.Direction, &m.Channel, &m.ThreadRef, &m.Body, &m.SentAt,
+		&m.Status, &m.ProposalRef, &m.CreatedAt, &m.UpdatedAt)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return m, nil
+}
+
 // ListMessages returns a conversation's messages in insertion order.
 func (s *Store) ListMessages(ctx context.Context, tenantID, conversationID string) ([]Message, error) {
 	rows, err := s.db.Query(ctx, `SELECT id, tenant_id, conversation_id,
 		direction, channel, COALESCE(thread_ref, ''), body, sent_at,
-		created_at, updated_at FROM messages
+		status, proposal_ref, created_at, updated_at FROM messages
 		WHERE conversation_id = $1 AND tenant_id = $2 ORDER BY created_at, id`,
 		conversationID, tenantID)
 	if err != nil {
@@ -283,6 +382,7 @@ func (s *Store) ListMessages(ctx context.Context, tenantID, conversationID strin
 		var m Message
 		if err := rows.Scan(&m.ID, &m.TenantID, &m.ConversationID,
 			&m.Direction, &m.Channel, &m.ThreadRef, &m.Body, &m.SentAt,
+			&m.Status, &m.ProposalRef,
 			&m.CreatedAt, &m.UpdatedAt); err != nil {
 			return nil, err
 		}

@@ -134,3 +134,62 @@ func (s *Store) RepointPolicyBundle(ctx context.Context, tenantID, id, blobRef s
 	}
 	return nil
 }
+
+// GetKnowledgePackByDigest resolves a pack by content digest (P5
+// resolver input); unknown digest is NotFound. Deliberately NOT
+// tenant-scoped: digests are globally unique content addresses, so
+// content is a pure function of the digest (same digest = same
+// bytes for every tenant). Authorization lives in the run's pinned
+// digests (the resolver only serves those), never in this lookup.
+func (s *Store) GetKnowledgePackByDigest(ctx context.Context, digest string) (*KnowledgePack, error) {
+	p := &KnowledgePack{}
+	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, project_id, version,
+		digest, blob_ref, created_at, updated_at FROM knowledge_packs
+		WHERE digest = $1`, digest).Scan(
+		&p.ID, &p.TenantID, &p.ProjectID, &p.Version, &p.Digest,
+		&p.BlobRef, &p.CreatedAt, &p.UpdatedAt)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return p, nil
+}
+
+// GetPolicyBundleByDigest resolves a bundle by content digest (P5
+// resolver input); unknown digest is NotFound. Tenant-independent
+// for the same content-addressing reason as packs.
+func (s *Store) GetPolicyBundleByDigest(ctx context.Context, digest string) (*PolicyBundle, error) {
+	p := &PolicyBundle{}
+	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, project_id, version,
+		digest, blob_ref, created_at, updated_at FROM policy_bundles
+		WHERE digest = $1`, digest).Scan(
+		&p.ID, &p.TenantID, &p.ProjectID, &p.Version, &p.Digest,
+		&p.BlobRef, &p.CreatedAt, &p.UpdatedAt)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return p, nil
+}
+
+// EnsureKnowledgePack inserts a pack row idempotently by digest
+// (first writer wins; content-addressed identity makes concurrent
+// creators converge). Used when pinning defaults.
+func (s *Store) EnsureKnowledgePack(ctx context.Context, tenantID, id, projectID, version, digest, blobRef string) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO knowledge_packs
+		(id, tenant_id, project_id, version, digest, blob_ref,
+		 created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+		ON CONFLICT (digest) DO NOTHING`,
+		id, tenantID, projectID, version, digest, blobRef, nowUTC())
+	return err
+}
+
+// EnsurePolicyBundle inserts a bundle row idempotently by digest.
+func (s *Store) EnsurePolicyBundle(ctx context.Context, tenantID, id, projectID, version, digest, blobRef string) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO policy_bundles
+		(id, tenant_id, project_id, version, digest, blob_ref,
+		 created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+		ON CONFLICT (digest) DO NOTHING`,
+		id, tenantID, projectID, version, digest, blobRef, nowUTC())
+	return err
+}
