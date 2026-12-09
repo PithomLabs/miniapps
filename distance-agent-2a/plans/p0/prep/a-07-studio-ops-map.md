@@ -2,6 +2,10 @@
 
 **Date:** 2026-12-08. Sources: `cmd/studio/app.go` + `appcontract.go` (read),
 `envelope/{intent,plan_contract,receipt}.go` (read), `pr/` listing, `provision.go` (read).
+**Reconciliation 2026-12-08 post-G7:** map valid as a v0.1.3 snapshot; G7
+made zero API/behavior changes (full Studio suite green on the rename),
+so mapped operations stand. P8 re-verifies each op live against Studio
+`main` at execution regardless — no pre-refresh needed.
 
 ## plan3-P8 steps → REAL Studio operations (all exist at v0.1.3)
 

@@ -2,16 +2,19 @@
 
 **Date:** 2026-12-08 (P0 agent-side execution, plan4 GO). Baseline: `v0.1.3` (`e3710849`).
 **Method:** read-only inspection of `go.mod` files, package surfaces, imports.
+**Reconciled:** 2026-12-08 post-G7 (merge `601ea2ac`, G7 commit `2b1b3c79`).
+Module identities + publication status below are current as reconciled; the
+original MAJOR FINDING is retained verbatim as history and marked superseded.
 
 ## Module map (verified)
 
 | Module | Path | Go | Requires (notable) | Published? |
 |---|---|---|---|---|
-| `github.com/PithomLabs/miniapp-studio` | repo root | 1.27.3 | miniapp pseudo, dbos-transact v1.9.0, sprites-go v0.2.2, mcp-go-sdk v1.8.0, pgx v5.13.0; `replace miniapp-kernel => ./kernel` | pseudo-versions resolvable (origin has commits); **no `vX` release tags on main module** |
-| `github.com/PithomLabs/miniapp-kernel` | `kernel/` | 1.27.3 | pgx only (dependency-light) | **NO** — `PithomLabs/miniapp-kernel` repo does not exist; no `kernel/v*` tags |
-| `github.com/PithomLabs/miniapp-t1` | `t1/` | 1.27.3 | miniapp-kernel (replace ⇒ `../kernel`), miniapp-studio pseudo `9278e64`, **riverqueue/river v0.51.2 + riverpgxv5 + rivertype** | **NO** — no `t1/v*` tags |
-| `github.com/PithomLabs/miniapp-studio/sdk` | `sdk/` | 1.24 | (SDK surface: db/run/task/source/signals/sites/refs/policy) | **NO** — `go list -m -versions` returns zero versions |
-| `…/miniapp-studio/runtime` | `runtime/` | 1.27.3 | miniapp-kernel | **NO** — same nested-module situation |
+| `github.com/PithomLabs/miniapp-studio` | repo root | 1.27.3 | miniapp pseudo, dbos-transact v1.9.0, sprites-go v0.2.2, mcp-go-sdk v1.8.0, pgx v5.13.0; `replace miniapp-studio/kernel => ./kernel` | pseudo-versions resolvable (origin has commits); **no `vX` release tags on main module** |
+| `github.com/PithomLabs/miniapp-studio/kernel` | `kernel/` | 1.27.3 | pgx only (dependency-light) | **YES** — `kernel/v0.1.4` (peel `2b1b3c79`), proxy-resolvable, consumer-proven |
+| `github.com/PithomLabs/miniapp-studio/t1` | `t1/` | 1.27.3 | studio kernel (replace ⇒ `../kernel`), miniapp-studio pseudo `9278e64`, **riverqueue/river v0.51.2 + riverpgxv5 + rivertype** | **YES** — `t1/v0.1.4` (peel `2b1b3c79`), proxy-resolvable, consumer-proven |
+| `github.com/PithomLabs/miniapp-studio/sdk` | `sdk/` | 1.24 | (SDK surface: db/run/task/source/signals/sites/refs/policy) | **YES** — `sdk/v0.1.3` LIVE (path unchanged by G7; re-proven post-merge) |
+| `…/miniapp-studio/runtime` | `runtime/` | 1.27.3 | studio kernel (+ root `admit/flowtranslate/secretspan/wireschema` per G5 record) | **YES** — `runtime/v0.1.4` (peel `2b1b3c79`), proxy-resolvable |
 
 ## Approved primitive answers (plan3 §3.3 / §7.2)
 
@@ -60,3 +63,30 @@ their intra-repo `replace` directives do not work cross-repository. Distance
 
 **Owner must approve (a) the tagging/export path and (b) who cuts the tags, before P1.**
 This is additive to the six P0-exit items in plan4 (it emerged from P0-2 evidence).
+
+## Reconciliation (2026-12-08 post-G7) — MAJOR FINDING SUPERSEDED
+
+The finding above is resolved: G7 renamed `miniapp-kernel` →
+`miniapp-studio/kernel` and `miniapp-t1` → `miniapp-studio/t1`
+(Studio PR #12, commit `2b1b3c79`, merged as `601ea2ac`), and
+`kernel/v0.1.4`, `t1/v0.1.4`, `runtime/v0.1.4` are published
+(all annotated, all peel to `2b1b3c79`). Distance CAN import
+them today at pinned versions with no `replace` directives.
+
+Evidence (all observed, reproducible):
+- `go list -m …/kernel@v0.1.4 …/t1@v0.1.4 …/runtime@v0.1.4`
+  via the default Go proxy: exit 0, all three resolve.
+- Scratch consumer requiring kernel + t1 @ v0.1.4 (no
+  replaces), importing `kernel`, `kernel/audit`,
+  `t1/durable`, `t1/river`: `go mod tidy` + `go build`
+  exit 0, binary runs. Record:
+  `miniapp-studio:plans/prompt_g7/evidence/tag-resolution-published-v1.log`.
+- `sdk/v0.1.3` re-proven post-merge (`go list -m` exit 0);
+  sdk path was never renamed.
+- Tag objects / peels / merge parents: see `p0-g5-tag-record.md`
+  v0.1.4 section and Studio PR #12.
+
+P1 pin set is therefore: kernel/t1/runtime @ v0.1.4, sdk @
+v0.1.3, plus the root pseudo-version where root imports are
+needed. The v0.1.3 kernel/t1/runtime tags remain inert
+pointers (never deleted); nothing should reference them.

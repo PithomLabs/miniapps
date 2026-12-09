@@ -3,6 +3,10 @@
 **Date:** 2026-12-08. Sources: `t1/river/{adapter,migrate,tenant}.go` (fully read),
 upstream `river-0.51.2` source (`insert_opts.go`, `client.go`). No URL guessing —
 local source is the evidence.
+**Reconciliation 2026-12-08 post-G7:** findings stand; G7 was rename-only
+(zero API/behavior change, full Studio suite green). Module path is now
+`miniapp-studio/t1`; River v0.51.2 + pgxv5/rivertype pins verified unchanged
+in current `t1/go.mod`. Consume via `t1/v0.1.4`.
 
 ## Verified properties (each traced to source)
 

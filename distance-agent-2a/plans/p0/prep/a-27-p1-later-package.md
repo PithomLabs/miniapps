@@ -1,7 +1,10 @@
 # A-27 — P1-later work package (lane/host migration spec; executes after G7)
 
 **Date:** 2026-12-08. Grounding: P0-3 matrix, A-02 import audit, D2 pattern (proven by
-golden), G7 inventory. SPECIFICATION ONLY — execution waits on OWNBLOCK-G7 + merges.
+golden), G7 inventory. SPECIFICATION ONLY — OWNBLOCK-G7 is now CLOSED and
+all cited merges are done (miniapps #1, Studio #10/#11/#12); execution waits
+only on the P1-later phased GO. Pins updated: kernel/t1/runtime @ v0.1.4
+(sdk @ v0.1.3 unchanged); see A-21 reconciliation for the per-row status.
 
 ## Module shapes (D2 applied per tree)
 

@@ -2,6 +2,13 @@
 
 **Date:** 2026-12-08. Method: `grep` over `miniapps/{mom_n_pop,mom-n-pop,golden-summarizer}/**/*.go`
 (excluding `third_party/`), Studio @ v0.1.3.
+**Reconciliation 2026-12-08 post-G7:** audit valid as a v0.1.3 snapshot.
+Identities below read `miniapp-kernel`/`miniapp-t1`; current paths are
+`miniapp-studio/kernel` and `miniapp-studio/t1` (G7, Studio PR #12).
+G5 scope (four tags + root pseudo-pin) executed at v0.1.3, then
+superseded: pin kernel/t1/runtime @ v0.1.4, sdk @ v0.1.3 (see P0-2).
+The relative-replace finding stands (targets unchanged by G7); the
+absolute-replace instance is gone from current Studio `main`.
 
 ## Exact Studio import surface per example area
 

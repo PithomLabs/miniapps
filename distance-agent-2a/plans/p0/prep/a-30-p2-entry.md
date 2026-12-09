@@ -4,8 +4,14 @@
 seed, fakes, setup/doctor for the Distance tree) begins ONLY when ALL hold:
 
 - [ ] Miniapps PR #1 merged (skeleton + CI + tracker + golden canonical on `main`).
-- [ ] OWNBLOCK-G7 closed: rename executed, `kernel`/`t1`/`runtime` re-tagged,
-      resolution re-proven (P2/P3/P4 build Core on `t1/durable`, `t1/river`, kernel).
+- [x] OWNBLOCK-G7 closed 2026-12-08: rename executed (Studio PR #12,
+      commit `2b1b3c79`, merged as `601ea2ac`), `kernel`/`t1`/`runtime`
+      re-tagged at v0.1.4 (all peel to `2b1b3c79`), resolution re-proven
+      with no `replace` directives (`go list -m` all three @ v0.1.4 exit
+      0; scratch consumer builds `t1/durable`, `t1/river`, `kernel` and
+      runs). Tag objects/peels: `p0-g5-tag-record.md` v0.1.4 section;
+      consumer record:
+      `miniapp-studio:plans/prompt_g7/evidence/tag-resolution-published-v1.log`.
 - [ ] Explicit phased GO for P2 (this P1 authorization does not extend).
 - [ ] Studio PR #10 merged (or a documented reason the in-repo golden tree still
       shadows the canonical one during P2 local work).
