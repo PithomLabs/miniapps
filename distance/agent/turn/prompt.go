@@ -39,7 +39,7 @@ func buildPrompt(s *runState) string {
 	fmt.Fprintf(&b, "\n\n## Verified knowledge (ref %s, digest %s)\n%s",
 		s.kb.Ref, s.kb.Digest, s.kb.Content)
 	b.WriteString("\n\n## Conversation")
-	for _, m := range s.drain.Context.Messages.Recent {
+	for _, m := range s.cx.Messages.Recent {
 		fmt.Fprintf(&b, "\n[%s/%s] %s", m.Direction, m.Channel, m.Body)
 	}
 	if len(s.outcomes) > 0 {

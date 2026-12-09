@@ -24,13 +24,14 @@ const (
 
 // Stop reasons (OutcomeStopped detail).
 const (
-	ReasonMaxTurns     = "max_turns"
-	ReasonMaxTools     = "max_tool_calls"
-	ReasonMaxTokens    = "max_tokens"
-	ReasonWallTime     = "wall_time"
-	ReasonModelRefused = "model_refused"
-	ReasonModelError   = "model_error"
-	ReasonCanceled     = "canceled"
+	ReasonMaxTurns        = "max_turns"
+	ReasonMaxTools        = "max_tool_calls"
+	ReasonMaxTokens       = "max_tokens"
+	ReasonWallTime        = "wall_time"
+	ReasonModelRefused    = "model_refused"
+	ReasonModelError      = "model_error"
+	ReasonCanceled        = "canceled"
+	ReasonBudgetExhausted = "budget_exhausted"
 )
 
 // Limits bounds one Run (all REQUIRED — unbounded runs do not
@@ -221,7 +222,7 @@ func (l *Loop) runClaimed(ctx context.Context, drain client.DrainResult) (Report
 		return failPersistent("bindings", fmt.Errorf("turn: bindings: %w", err))
 	}
 	st := &runState{
-		loop: l, drain: drain, kb: kb, pol: pol, runner: runner,
+		loop: l, drain: drain, cx: drain.Context, kb: kb, pol: pol, runner: runner,
 		usage: client.UsageReport{}, receipts: map[string]bool{},
 		outcomes: map[string]recordedOutcome{},
 		start:    l.now(),

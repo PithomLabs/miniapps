@@ -1,0 +1,7 @@
+version: "3"
+
+tasks:
+  eval:
+    desc: P5 agent eval corpus (hermetic -race, pinned manifest, per-case verdicts)
+    cmds:
+      - go test ./distance/agent/eval/ -race -count=1 -v

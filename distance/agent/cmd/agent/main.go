@@ -40,8 +40,6 @@ import (
 	"syscall"
 	"time"
 
-	v1 "github.com/PithomLabs/miniapps/distance/core/runtime/v1"
-
 	"github.com/PithomLabs/miniapps/distance/agent/client"
 	"github.com/PithomLabs/miniapps/distance/agent/model"
 	"github.com/PithomLabs/miniapps/distance/agent/turn"
@@ -148,25 +146,9 @@ func (t *transcriptsFlag) Set(s string) error {
 	return nil
 }
 
-// scriptTurn is the --model-script schema (JSON): scripted model
-// outputs for dev/eval/drills. err is one of "", "rate_limited",
-// "outage", "refused".
-type scriptTurn struct {
-	Text  string `json:"text"`
-	Calls []struct {
-		Name  string          `json:"name"`
-		Input json.RawMessage `json:"input"`
-	} `json:"calls"`
-	TokensIn   int64  `json:"tokens_in"`
-	TokensOut  int64  `json:"tokens_out"`
-	Stop       string `json:"stop"`
-	Err        string `json:"err"`
-	RetryAfter string `json:"retry_after"`
-	LatencyMs  int64  `json:"latency_ms"`
-}
-
 // buildProvider wires the model: scripted fake from a JSON script
-// file, or the keyless Connector stub by default (refuses live).
+// file (shared model.ParseScriptJSON schema), or the keyless
+// Connector stub by default (refuses live).
 func buildProvider(scriptPath, modelRef string) (model.Provider, error) {
 	if scriptPath == "" {
 		return model.NewConnector("fly-connector", modelRef, model.Verification{}), nil
@@ -175,41 +157,9 @@ func buildProvider(scriptPath, modelRef string) (model.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	var script []scriptTurn
-	if err := json.Unmarshal(raw, &script); err != nil {
+	turns, err := model.ParseScriptJSON(raw)
+	if err != nil {
 		return nil, err
-	}
-	turns := make([]model.ScriptedTurn, 0, len(script))
-	for i, st := range script {
-		t := model.ScriptedTurn{
-			Resp: model.Response{
-				Text: st.Text, StopReason: st.Stop,
-				Usage: v1.Usage{TokensIn: st.TokensIn, TokensOut: st.TokensOut, ModelCalls: 1},
-			},
-			Latency: time.Duration(st.LatencyMs) * time.Millisecond,
-		}
-		for _, c := range st.Calls {
-			t.Resp.ToolCalls = append(t.Resp.ToolCalls, model.ToolCall{
-				Name: v1.Tool(c.Name), Input: c.Input, ProviderID: fmt.Sprintf("script_%d", i),
-			})
-		}
-		t.Resp.Usage.ToolCalls = len(t.Resp.ToolCalls)
-		switch st.Err {
-		case "":
-		case "rate_limited":
-			d, err := time.ParseDuration(st.RetryAfter)
-			if err != nil {
-				return nil, fmt.Errorf("turn %d retry_after: %w", i, err)
-			}
-			t.Err = &model.RateLimitError{RetryAfter: d}
-		case "outage":
-			t.Err = model.ErrOutage
-		case "refused":
-			t.Err = model.ErrProviderRefused
-		default:
-			return nil, fmt.Errorf("turn %d err: unknown %q", i, st.Err)
-		}
-		turns = append(turns, t)
 	}
 	return model.NewFake(turns, modelRef), nil
 }

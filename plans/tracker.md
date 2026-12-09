@@ -44,7 +44,7 @@
 | D-P5-04 | Pinned knowledge loads | done | plans/evidence/d-p5-04/knowledge-proof.json |
 | D-P5-05 | Six tools + boundary | done | plans/evidence/d-p5-05/tools-proof.json |
 | D-P5-06 | Turn loop + statelessness + lifecycle | done | plans/evidence/d-p5-06/turn-proof.json |
-| D-P5-07 | Budgets/usage + eval + adversarial | todo | — |
+| D-P5-07 | Budgets/usage + eval + adversarial | done | plans/evidence/d-p5-07/eval-proof.json |
 | D-P5-08 | Acceptance gate + report + PR | todo | — |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.

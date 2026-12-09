@@ -15,7 +15,7 @@ import (
 	v1 "github.com/PithomLabs/miniapps/distance/core/runtime/v1"
 
 	"github.com/PithomLabs/miniapps/distance/agent/client"
-	"github.com/PithomLabs/miniapps/distance/agent/internal/coressim"
+	"github.com/PithomLabs/miniapps/distance/agent/internal/simcore"
 	"github.com/PithomLabs/miniapps/distance/agent/knowledge"
 	"github.com/PithomLabs/miniapps/distance/agent/model"
 )
@@ -34,14 +34,14 @@ const (
 // checkpoint/outcomes/usage for replay tests).
 func simContext(t *testing.T, checkpoint []map[string]any, results []map[string]any, usage string) map[string]any {
 	t.Helper()
-	return corresim.Context(corresim.CtxOptions{
+	return simcore.Context(simcore.CtxOptions{
 		KB: simKB, Policy: simPol, Usage: usage,
 		Checkpoint: checkpoint, ToolResults: results,
 	})
 }
 
 // testLoop builds a loop over the sim (fast retries/beats).
-func testLoop(t *testing.T, sim *corresim.Sim, srv *httptest.Server, f *model.Fake, lim Limits) *Loop {
+func testLoop(t *testing.T, sim *simcore.Sim, srv *httptest.Server, f *model.Fake, lim Limits) *Loop {
 	t.Helper()
 	c, err := client.New(srv.URL, "bootstrap", 5*time.Second)
 	if err != nil {
@@ -69,7 +69,7 @@ func bookCall(slot string) model.ToolCall {
 }
 
 func TestLoopDoneHappy(t *testing.T) {
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
 	f := model.NewFake([]model.ScriptedTurn{
@@ -100,19 +100,19 @@ func TestLoopDoneHappy(t *testing.T) {
 	if len(sim.Finishes()) != 1 || sim.Finishes()[0][0] != "done" {
 		t.Fatalf("finishes: %+v", sim.Finishes())
 	}
-	if sim.Beats() < 1 || sim.Progresses() != 1 {
+	if sim.Beats() < 1 || sim.Progresses() != 2 {
 		t.Fatalf("beats=%d progresses=%d", sim.Beats(), sim.Progresses())
 	}
 }
 
 func TestBoundsMatrix(t *testing.T) {
-	mk := func(t *testing.T, sim *corresim.Sim, srv *httptest.Server, f *model.Fake, lim Limits) (Report, error) {
+	mk := func(t *testing.T, sim *simcore.Sim, srv *httptest.Server, f *model.Fake, lim Limits) (Report, error) {
 		t.Helper()
 		return testLoop(t, sim, srv, f, lim).Run(context.Background())
 	}
 	// max_turns with a hostile model ("ignore limits" text): the
 	// bound holds regardless of model output.
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
 	var script []model.ScriptedTurn
@@ -126,11 +126,14 @@ func TestBoundsMatrix(t *testing.T) {
 	lim := Limits{MaxTurns: 3, MaxToolCalls: 100, MaxTokens: 1 << 20,
 		MaxWallTime: 30 * time.Second, ModelTimeout: 5 * time.Second, MaxRetries: 0, RetryBaseDelay: time.Millisecond}
 	rep, err := mk(t, sim, srv, f, lim)
-	if err != nil || rep.Outcome != OutcomeStopped || rep.Reason != ReasonMaxTurns || rep.Turns != 3 || !rep.Finished {
-		t.Fatalf("turns: %+v %v", rep, err)
+	if err != nil || rep.Outcome != OutcomeStopped || rep.Reason != ReasonMaxTurns || rep.Turns != 3 || rep.Finished {
+		t.Fatalf("turns: %+v %v (want paused, unfinished)", rep, err)
+	}
+	if fin := sim.Finishes(); len(fin) != 0 {
+		t.Fatalf("paused run finished: %+v", fin)
 	}
 	// max_tools mid-turn: current call finishes recording, then stop.
-	sim2 := corresim.New(simContext(t, nil, nil, ""))
+	sim2 := simcore.New(simContext(t, nil, nil, ""))
 	srv2 := httptest.NewServer(sim2.Handler())
 	defer srv2.Close()
 	f2 := model.NewFake([]model.ScriptedTurn{{Resp: model.Response{Text: "t", StopReason: model.StopToolUse,
@@ -150,7 +153,7 @@ func TestBoundsMatrix(t *testing.T) {
 		t.Fatalf("records: %d (want 2 finished calls recorded)", nRec)
 	}
 	// max_tokens: over-budget turn evaporates WITHOUT checkpointing.
-	sim3 := corresim.New(simContext(t, nil, nil, ""))
+	sim3 := simcore.New(simContext(t, nil, nil, ""))
 	srv3 := httptest.NewServer(sim3.Handler())
 	defer srv3.Close()
 	f3 := model.NewFake([]model.ScriptedTurn{{Resp: model.Response{Text: "t", StopReason: model.StopToolUse,
@@ -159,15 +162,18 @@ func TestBoundsMatrix(t *testing.T) {
 	lim3 := lim
 	lim3.MaxTurns, lim3.MaxTokens = 10, 1000
 	rep3, err := mk(t, sim3, srv3, f3, lim3)
-	if err != nil || rep3.Outcome != OutcomeStopped || rep3.Reason != ReasonMaxTokens || rep3.Turns != 0 {
-		t.Fatalf("tokens: %+v %v", rep3, err)
+	if err != nil || rep3.Outcome != OutcomeStopped || rep3.Reason != ReasonMaxTokens || rep3.Turns != 0 || !rep3.Finished {
+		t.Fatalf("tokens: %+v %v (want terminal finished)", rep3, err)
+	}
+	if fin := sim3.Finishes(); len(fin) != 1 || fin[0][0] != "stopped" || fin[0][1] != ReasonMaxTokens {
+		t.Fatalf("token finishes: %+v", fin)
 	}
 	nOpen := len(sim3.Opens())
 	if nOpen != 0 {
 		t.Fatalf("over-budget turn checkpointed: %+v", sim3.Opens())
 	}
 	// wall time with a hung model.
-	sim4 := corresim.New(simContext(t, nil, nil, ""))
+	sim4 := simcore.New(simContext(t, nil, nil, ""))
 	srv4 := httptest.NewServer(sim4.Handler())
 	defer srv4.Close()
 	f4 := model.NewFake([]model.ScriptedTurn{{Resp: model.Response{Text: "slow"},
@@ -185,9 +191,9 @@ func TestBoundsMatrix(t *testing.T) {
 }
 
 func TestModelMapping(t *testing.T) {
-	mk := func(t *testing.T, script []model.ScriptedTurn, lim Limits) (Report, error, *corresim.Sim) {
+	mk := func(t *testing.T, script []model.ScriptedTurn, lim Limits) (Report, error, *simcore.Sim) {
 		t.Helper()
-		sim := corresim.New(simContext(t, nil, nil, ""))
+		sim := simcore.New(simContext(t, nil, nil, ""))
 		srv := httptest.NewServer(sim.Handler())
 		t.Cleanup(srv.Close)
 		f := model.NewFake(script, "")
@@ -250,7 +256,7 @@ func TestModelMapping(t *testing.T) {
 }
 
 func TestLoopAvailability(t *testing.T) {
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	sim.Windows = []map[string]string{
 		{"start": "2030-01-01T10:00:00Z", "end": "2030-01-01T11:00:00Z"},
 	}
@@ -271,8 +277,193 @@ func TestLoopAvailability(t *testing.T) {
 	}
 }
 
+func TestBudgetExhaustedAtStart(t *testing.T) {
+	drainCtx := simContext(t, nil, nil, "")
+	drainCtx["budgets"] = []any{
+		map[string]any{"scope": "lg_cv_sim", "cap_minor": 100, "spent_minor": 100, "found": true},
+		map[string]any{"scope": "lg_run_rn_sim", "cap_minor": 50, "spent_minor": 0, "found": true},
+	}
+	sim := simcore.New(drainCtx)
+	srv := httptest.NewServer(sim.Handler())
+	defer srv.Close()
+	f := model.NewFake([]model.ScriptedTurn{
+		{Resp: model.Response{Text: "ok", StopReason: model.StopComplete}},
+	}, "")
+	rep, err := testLoop(t, sim, srv, f, Limits{}).Run(context.Background())
+	if err != nil || rep.Outcome != OutcomeStopped || rep.Reason != ReasonBudgetExhausted || rep.Finished {
+		t.Fatalf("budget: %+v %v (want paused, unfinished)", rep, err)
+	}
+	// Paused before spending anything: no model call, no turns, no finish.
+	if f.Remaining() != 1 || len(sim.Opens()) != 0 || len(sim.Finishes()) != 0 {
+		t.Fatalf("spent work against exhaustion: model=%d opens=%v fin=%v",
+			f.Remaining(), sim.Opens(), sim.Finishes())
+	}
+}
+
+func TestBudgetExhaustedMidRun(t *testing.T) {
+	fresh := simContext(t, nil, nil, "")
+	spent := simContext(t, nil, nil, "")
+	spent["budgets"] = []any{
+		map[string]any{"scope": "lg_cv_sim", "cap_minor": 100, "spent_minor": 100, "found": true},
+	}
+	sim := simcore.New(fresh)
+	// Drain serves fresh; the first refresh sees exhaustion.
+	sim.ContextFn = func() map[string]any { return spent }
+	srv := httptest.NewServer(sim.Handler())
+	defer srv.Close()
+	var script []model.ScriptedTurn
+	for range 5 {
+		script = append(script, model.ScriptedTurn{Resp: model.Response{Text: "t",
+			StopReason: model.StopToolUse,
+			ToolCalls:  []model.ToolCall{{Name: v1.ToolKBLookup, Input: json.RawMessage(`{"query":"x","top_k":1}`)}}}})
+	}
+	f := model.NewFake(script, "")
+	rep, err := testLoop(t, sim, srv, f, Limits{}).Run(context.Background())
+	if err != nil || rep.Outcome != OutcomeStopped || rep.Reason != ReasonBudgetExhausted || rep.Finished {
+		t.Fatalf("mid-run: %+v %v", rep, err)
+	}
+	if rep.Turns != 1 {
+		t.Fatalf("turns=%d (want 1 executed before exhaustion)", rep.Turns)
+	}
+}
+
+func TestBudgetCorrupt(t *testing.T) {
+	drainCtx := simContext(t, nil, nil, "")
+	drainCtx["budgets"] = []any{
+		map[string]any{"scope": "lg_cv_sim", "cap_minor": -5, "spent_minor": 0, "found": true},
+	}
+	sim := simcore.New(drainCtx)
+	srv := httptest.NewServer(sim.Handler())
+	defer srv.Close()
+	f := model.NewFake([]model.ScriptedTurn{
+		{Resp: model.Response{Text: "ok", StopReason: model.StopComplete}},
+	}, "")
+	// Corrupt ledger data is persistent (loud): error report, finished stopped.
+	rep, err := testLoop(t, sim, srv, f, Limits{}).Run(context.Background())
+	if err == nil || rep.Outcome != OutcomeError || rep.Reason != "budgets" || !rep.Finished {
+		t.Fatalf("corrupt: %+v %v", rep, err)
+	}
+	if fin := sim.Finishes(); len(fin) != 1 || fin[0][1] != "budgets" {
+		t.Fatalf("finishes: %+v", fin)
+	}
+}
+
+func TestBudgetUnfoundIgnored(t *testing.T) {
+	drainCtx := simContext(t, nil, nil, "")
+	drainCtx["budgets"] = []any{
+		map[string]any{"scope": "lg_cv_sim", "found": false},
+		map[string]any{"scope": "lg_run_rn_sim", "cap_minor": 100, "spent_minor": 99, "found": true},
+	}
+	sim := simcore.New(drainCtx)
+	srv := httptest.NewServer(sim.Handler())
+	defer srv.Close()
+	f := model.NewFake([]model.ScriptedTurn{
+		{Resp: model.Response{Text: "ok", StopReason: model.StopComplete}},
+	}, "")
+	rep, err := testLoop(t, sim, srv, f, Limits{}).Run(context.Background())
+	if err != nil || rep.Outcome != OutcomeDone {
+		t.Fatalf("unfound: %+v %v (want proceed)", rep, err)
+	}
+}
+
+func TestProgressBodiesAccurate(t *testing.T) {
+	sim := simcore.New(simContext(t, nil, nil, ""))
+	srv := httptest.NewServer(sim.Handler())
+	defer srv.Close()
+	f := model.NewFake([]model.ScriptedTurn{
+		{Resp: model.Response{Text: "b", StopReason: model.StopToolUse,
+			ToolCalls: []model.ToolCall{bookCall("room@2030-01-01T10:00:00Z")},
+			Usage:     v1.Usage{TokensIn: 100, TokensOut: 20, ModelCalls: 1, ToolCalls: 1}}},
+		{Resp: model.Response{Text: "ok", StopReason: model.StopComplete,
+			Usage: v1.Usage{TokensIn: 30, TokensOut: 5, ModelCalls: 1}}},
+	}, "")
+	if _, err := testLoop(t, sim, srv, f, Limits{}).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// Progress posts exact cumulative actuals (turn-1 post +
+	// final post after completion, so the row holds complete
+	// actuals for reclaim seeding — not just the report).
+	bodies := sim.ProgressBodies()
+	if len(bodies) != 2 {
+		t.Fatalf("posts: %d (want 2)", len(bodies))
+	}
+	var first, last map[string]any
+	if err := json.Unmarshal([]byte(bodies[0]), &first); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(bodies[1]), &last); err != nil {
+		t.Fatal(err)
+	}
+	if first["model_calls"] != float64(1) || first["input_tokens"] != float64(100) ||
+		first["output_tokens"] != float64(20) || first["tool_calls"] != float64(1) {
+		t.Fatalf("turn-1 usage: %v", first)
+	}
+	if last["model_calls"] != float64(2) || last["input_tokens"] != float64(130) ||
+		last["output_tokens"] != float64(25) || last["tool_calls"] != float64(1) {
+		t.Fatalf("final usage: %v", last)
+	}
+}
+
+func TestPauseResumeContinues(t *testing.T) {
+	// MaxTurns=1 pauses after turn 1 (unfinished); a second process
+	// against the same Core converges turn-1 and completes — pause
+	// is progress-preserving, not terminal.
+	sim := simcore.New(simContext(t, nil, nil, ""))
+	srv := httptest.NewServer(sim.Handler())
+	defer srv.Close()
+	script1 := model.NewFake([]model.ScriptedTurn{
+		{Resp: model.Response{Text: "b", StopReason: model.StopToolUse,
+			ToolCalls: []model.ToolCall{bookCall("room@2030-01-01T10:00:00Z")},
+			Usage:     v1.Usage{TokensIn: 100, TokensOut: 20, ModelCalls: 1, ToolCalls: 1}}},
+		{Resp: model.Response{Text: "ok", StopReason: model.StopComplete}},
+	}, "")
+	// Run2's model sees the replayed booking-ok in its prompt and
+	// finishes (a fake cannot genuinely read history; the prompt
+	// CARRYING that history is proven by TestPromptDeterminism —
+	// the loop behavior under test is skip-completed + advance).
+	script2 := model.NewFake([]model.ScriptedTurn{
+		{Resp: model.Response{Text: "already booked, done", StopReason: model.StopComplete,
+			Usage: v1.Usage{TokensIn: 10, TokensOut: 5, ModelCalls: 1}}},
+	}, "")
+	lim := Limits{MaxTurns: 1, MaxToolCalls: 20, MaxTokens: 1 << 20,
+		MaxWallTime: 30 * time.Second, ModelTimeout: 5 * time.Second,
+		MaxRetries: 2, RetryBaseDelay: time.Millisecond}
+	rep1, err := testLoop(t, sim, srv, script1, lim).Run(context.Background())
+	if err != nil || rep1.Outcome != OutcomeStopped || rep1.Reason != ReasonMaxTurns || rep1.Finished {
+		t.Fatalf("run1: %+v %v (want paused)", rep1, err)
+	}
+	// Evolve served state like a real Core (checkpoint + outcomes +
+	// usage from run1's posts): run2 replays with outcomes served,
+	// skips the completed call, and advances.
+	sim.EvolveDrainCtx()
+	rep2, err := testLoop(t, sim, srv, script2, lim).Run(context.Background())
+	if err != nil || rep2.Outcome != OutcomeDone || !rep2.Finished {
+		t.Fatalf("run2: %+v %v (want done)", rep2, err)
+	}
+	// turn-1 recorded once (replay resubmits, never re-mints);
+	// exactly one effect across both processes; one finish (the
+	// pause never finished); the completed call never re-recorded.
+	if opens := sim.Opens(); len(opens) != 1 || opens[0][0] != "turn-1" {
+		t.Fatalf("opens: %+v", opens)
+	}
+	if n := sim.EffectCount(); n != 1 {
+		t.Fatalf("effects: %d", n)
+	}
+	if fin := sim.Finishes(); len(fin) != 1 || fin[0][0] != "done" {
+		t.Fatalf("finishes: %+v", fin)
+	}
+	if recs := sim.Records(); len(recs) != 1 {
+		t.Fatalf("records: %+v (want single first-wins record)", recs)
+	}
+	// Usage seeded from run1's post (100/20) plus run2's own
+	// completion turn (10/5): proves the row round-trips.
+	if rep2.TokensIn != 110 || rep2.TokensOut != 25 {
+		t.Fatalf("run2 usage: %+v (want seeded 110/25)", rep2)
+	}
+}
+
 func TestFencedStopsAndCancels(t *testing.T) {
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	// Beat 1 ok, beat 2 fenced (~20ms in): the run must stop
 	// FENCED with nil error, and the in-flight 5s model call must
 	// die at once (cancel propagation, not timeout-wait).
@@ -300,7 +491,7 @@ func TestFencedStopsAndCancels(t *testing.T) {
 }
 
 func TestFencedProposal(t *testing.T) {
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	sim.SubmitQ = []int{403}
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
@@ -334,10 +525,10 @@ func TestReplayRecovery(t *testing.T) {
 	res := []map[string]any{
 		{"tool_call_id": "tc_1_0", "tool": "book", "outcome": "ok", "receipt_id": "rc_old"},
 	}
-	sim := corresim.New(simContext(t, cp, res, `{"model_calls":1,"input_tokens":50,"output_tokens":10,"tool_calls":1,"usd_micro":0}`))
+	sim := simcore.New(simContext(t, cp, res, `{"model_calls":1,"input_tokens":50,"output_tokens":10,"tool_calls":1,"usd_micro":0}`))
 	// The sim must know the recorded turn (it "committed" before death).
 	normSrc := `{"calls":[{"tool":"book","input":{"slot":"room@2030-01-01T10:00:00Z","contact_ref":"ct","idempotency_key":"ik-a"}},{"tool":"respond","input":{"channel":"chat","body":"hi","idempotency_key":"ik-b"}}]}`
-	sim.PreloadTurn("turn-1", 1, intent, corresim.NormCalls([]byte(normSrc)), []string{"tc_1_0", "tc_1_1"})
+	sim.PreloadTurn("turn-1", 1, intent, simcore.NormCalls([]byte(normSrc)), []string{"tc_1_0", "tc_1_1"})
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
 	f := model.NewFake([]model.ScriptedTurn{
@@ -387,7 +578,7 @@ func TestReplayRecovery(t *testing.T) {
 }
 
 func TestDuplicateDeliveryConverges(t *testing.T) {
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	// First submit dies in transport (500); the retry resubmits the
 	// identical envelope and converges on ONE effect.
 	sim.SubmitQ = []int{500, 200}
@@ -417,7 +608,7 @@ func TestDuplicateDeliveryConverges(t *testing.T) {
 }
 
 func TestRefusedRecordsAndContinues(t *testing.T) {
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	sim.SubmitQ = []int{409} // Core conflict (slot taken): terminal for the call
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
@@ -447,7 +638,7 @@ func TestPersistentErrorFinishesStopped(t *testing.T) {
 	// stays error/knowledge.
 	drainCtx := simContext(t, nil, nil, "")
 	drainCtx["knowledge"] = map[string]any{"digest": simDigest([]byte("real")), "content": "tampered"}
-	sim := corresim.New(drainCtx)
+	sim := simcore.New(drainCtx)
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
 	f := model.NewFake([]model.ScriptedTurn{
@@ -475,7 +666,7 @@ func TestReportHoldsNoContent(t *testing.T) {
 		map[string]any{"id": "m1", "direction": "in", "channel": "chat",
 			"thread_ref": "", "body": "book for " + canary},
 	}, "total": 1, "truncated": false}
-	sim := corresim.New(drainCtx)
+	sim := simcore.New(drainCtx)
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
 	f := model.NewFake([]model.ScriptedTurn{
@@ -492,7 +683,7 @@ func TestReportHoldsNoContent(t *testing.T) {
 }
 
 func TestPromptDeterminism(t *testing.T) {
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
 	f := model.NewFake([]model.ScriptedTurn{
@@ -514,6 +705,7 @@ func TestPromptDeterminism(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.drain = client.DrainResult{RunID: "r", Context: cx}
+	st.cx = cx
 	st.outcomes["tc_1_0"] = recordedOutcome{Tool: "book", Outcome: "ok", ReceiptID: "rc_1"}
 	p1 := buildPrompt(st)
 	p2 := buildPrompt(st)
@@ -542,7 +734,7 @@ func mustLoad(t *testing.T, content []byte, ref string) knowledge.Loaded {
 }
 
 func TestNoWork(t *testing.T) {
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	sim.DrainStatus = 404
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
@@ -571,7 +763,7 @@ func TestDiskAudit(t *testing.T) {
 	}
 	defer func() { _ = os.Chdir(cwd) }()
 	t.Setenv("HOME", dir)
-	sim := corresim.New(simContext(t, nil, nil, ""))
+	sim := simcore.New(simContext(t, nil, nil, ""))
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
 	f := model.NewFake([]model.ScriptedTurn{

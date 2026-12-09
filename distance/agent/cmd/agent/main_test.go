@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapps/distance/agent/internal/coressim"
+	"github.com/PithomLabs/miniapps/distance/agent/internal/simcore"
 )
 
 // runCase executes run() against the shared sim with a script file.
-func runCase(t *testing.T, sim *corresim.Sim, script string, extraArgs ...string) (int, map[string]any, string) {
+func runCase(t *testing.T, sim *simcore.Sim, script string, extraArgs ...string) (int, map[string]any, string) {
 	t.Helper()
 	srv := httptest.NewServer(sim.Handler())
 	t.Cleanup(srv.Close)
@@ -55,7 +55,7 @@ const doneScript = `[
 ]`
 
 func TestRunDone(t *testing.T) {
-	sim := corresim.New(corresim.Context(corresim.CtxOptions{}))
+	sim := simcore.New(simcore.Context(simcore.CtxOptions{}))
 	code, rep, stderr := runCase(t, sim, doneScript)
 	if code != 0 {
 		t.Fatalf("exit=%d stderr=%s rep=%v", code, stderr, rep)
@@ -72,7 +72,7 @@ func TestRunDone(t *testing.T) {
 }
 
 func TestRunNoWork(t *testing.T) {
-	sim := corresim.New(corresim.Context(corresim.CtxOptions{}))
+	sim := simcore.New(simcore.Context(simcore.CtxOptions{}))
 	sim.DrainStatus = 404
 	code, rep, _ := runCase(t, sim, doneScript)
 	if code != 0 || rep["outcome"] != "no_work" {
@@ -81,7 +81,7 @@ func TestRunNoWork(t *testing.T) {
 }
 
 func TestRunFenced(t *testing.T) {
-	sim := corresim.New(corresim.Context(corresim.CtxOptions{}))
+	sim := simcore.New(simcore.Context(simcore.CtxOptions{}))
 	sim.SubmitQ = []int{403}
 	code, rep, _ := runCase(t, sim, doneScript)
 	if code != 2 || rep["outcome"] != "fenced" {
@@ -90,7 +90,7 @@ func TestRunFenced(t *testing.T) {
 }
 
 func TestRunError(t *testing.T) {
-	sim := corresim.New(corresim.Context(corresim.CtxOptions{}))
+	sim := simcore.New(simcore.Context(simcore.CtxOptions{}))
 	const outage = `[{"err":"outage"},{"err":"outage"},{"err":"outage"},{"err":"outage"},{"err":"outage"}]`
 	code, rep, stderr := runCase(t, sim, outage, "--max-retries", "1")
 	if code != 1 || rep["outcome"] != "error" {
@@ -99,7 +99,7 @@ func TestRunError(t *testing.T) {
 }
 
 func TestRunConnectorDefaultRefuses(t *testing.T) {
-	sim := corresim.New(corresim.Context(corresim.CtxOptions{}))
+	sim := simcore.New(simcore.Context(simcore.CtxOptions{}))
 	code, rep, _ := runCase(t, sim, "") // no --model-script: keyless stub
 	if code != 1 || rep["outcome"] != "error" {
 		t.Fatalf("exit=%d rep=%v (want 1/error: no live model)", code, rep)
@@ -107,7 +107,7 @@ func TestRunConnectorDefaultRefuses(t *testing.T) {
 }
 
 func TestRunConfig(t *testing.T) {
-	sim := corresim.New(corresim.Context(corresim.CtxOptions{}))
+	sim := simcore.New(simcore.Context(simcore.CtxOptions{}))
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
 	env := func(k string) string {
@@ -152,7 +152,7 @@ func TestRunConfig(t *testing.T) {
 }
 
 func TestRunCanceled(t *testing.T) {
-	sim := corresim.New(corresim.Context(corresim.CtxOptions{}))
+	sim := simcore.New(simcore.Context(simcore.CtxOptions{}))
 	srv := httptest.NewServer(sim.Handler())
 	defer srv.Close()
 	script := filepath.Join(t.TempDir(), "s.json")

@@ -6,6 +6,7 @@ includes:
   mompop: ./Taskfile.mompop.yml
   dev: ./Taskfile.dev.yml
   db: ./Taskfile.db.yml
+  agent: ./Taskfile.agent.yml
 # Later phases add: slack, fly, neon (live surfaces stay gated).
 
 tasks:

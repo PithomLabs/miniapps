@@ -82,3 +82,4 @@ Current phase row amendments (the table above keeps its P0-era text):
 | P5 | D-P5-04 done 2026-12-09 | pinned knowledge loads green (evidence `plans/evidence/d-p5-04/`); D-P5-05 next |
 | P5 | D-P5-05 done 2026-12-09 | six tools + boundary green (evidence `plans/evidence/d-p5-05/`); D-P5-06 next |
 | P5 | D-P5-06 done 2026-12-09 | turn loop + lifecycle green (evidence `plans/evidence/d-p5-06/`); D-P5-07 next |
+| P5 | D-P5-07 done 2026-12-09 | budgets/eval/adversarial green (evidence `plans/evidence/d-p5-07/`); D-P5-08 next |

@@ -40,6 +40,21 @@ type intentCall struct {
 // retry), validate, checkpoint, execute, record, report. Returns
 // done=true when the model completed (final text, no calls).
 func (s *runState) oneTurn(ctx context.Context) (bool, error) {
+	// Fresh context from the second execution on (the drain's is
+	// current for the first): budgets may have exhausted and new
+	// messages may have arrived mid-run. Checkpoint reads stay
+	// drain-time (only this loop mutates them — fencing forbids a
+	// second writer).
+	if s.turns > 0 {
+		cx, err := s.loop.cfg.Client.Context(ctx, s.drain.Token, s.drain.Tenant, s.drain.RunID)
+		if err != nil {
+			return false, fmt.Errorf("turn: refresh: %w", err)
+		}
+		s.cx = cx
+	}
+	if err := checkBudgets(s.cx.Budgets); err != nil {
+		return false, err
+	}
 	key := fmt.Sprintf("turn-%d", s.maxSeq+1)
 	prompt := buildPrompt(s)
 	resp, err := s.completeModel(ctx, prompt)

@@ -13,7 +13,7 @@
 // (nonets-pinned), while this harness exists to drive the agent's
 // real HTTP client + binary across processes. Stdlib only; no
 // database, no Core imports.
-package corresim
+package simcore
 
 import (
 	"crypto/sha256"
@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"sync"
 )
 
@@ -62,6 +63,11 @@ type Sim struct {
 	ClaimExpiry string
 	Tenant      string
 	RunID       string
+	// ContextFn overrides the served context per call (nil =
+	// static DrainCtx): evolving-state tests (mid-run budget
+	// exhaustion, new messages). Must be pure (runs under Sim's
+	// lock — never call Sim methods from it).
+	ContextFn func() map[string]any
 	// Token/epoch bump per drain (reclaim fidelity).
 	tokenPrefix string
 	drains      int64
@@ -74,18 +80,21 @@ type Sim struct {
 	outcomes map[string][2]string
 	records  [][3]string
 
-	// Proposals: key -> receipt (converge on resubmit).
-	effects   map[string]map[string]any
+	// Proposals: key -> receipt memo (every tool converges);
+	// effects tracks book keys only (Core-faithful counting).
+	receipts  map[string]map[string]any
+	effects   map[string]bool
 	effectSeq int
 	submits   [][2]string
 
 	// Scripted statuses (consumed in order; 200 default).
-	BeatQueue  []int
-	ProgressQ  []int
-	SubmitQ    []int
-	FinishQ    []int
-	beats      int
-	progresses int
+	BeatQueue      []int
+	ProgressQ      []int
+	SubmitQ        []int
+	FinishQ        []int
+	beats          int
+	progresses     int
+	progressBodies []string
 
 	finishes [][2]string
 
@@ -168,7 +177,7 @@ func New(drainCtx map[string]any) *Sim {
 		ClaimExpiry: "2030-01-01T00:01:00Z",
 		Tenant:      "tn_sim", RunID: "rn_sim", tokenPrefix: "tok-sim",
 		turns: map[string]*simTurn{}, outcomes: map[string][2]string{},
-		effects: map[string]map[string]any{},
+		receipts: map[string]map[string]any{}, effects: map[string]bool{},
 	}
 }
 
@@ -177,6 +186,72 @@ type simTurn struct {
 	intent string
 	calls  string
 	assign []string
+}
+
+// EvolveDrainCtx rebuilds DrainCtx from live sim state: checkpoint
+// rows from recorded turns, tool results from outcomes, run usage
+// from the last progress post (other sections preserved). Lifts
+// the static-drain simplification for multi-run resume tests —
+// call between runs (not concurrent with serving).
+func (s *Sim) EvolveDrainCtx() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	type kv struct {
+		key string
+		t   *simTurn
+	}
+	var ordered []kv
+	for k, t := range s.turns {
+		ordered = append(ordered, kv{k, t})
+	}
+	sort.Slice(ordered, func(a, b int) bool { return ordered[a].t.seq < ordered[b].t.seq })
+	toolOf := map[string]string{}
+	var cp []map[string]any
+	for _, e := range ordered {
+		var calls []map[string]any
+		_ = json.Unmarshal([]byte(e.t.calls), &calls)
+		for i, c := range calls {
+			in, _ := json.Marshal(c["input"])
+			tool, _ := c["tool"].(string)
+			id := ""
+			if i < len(e.t.assign) {
+				id = e.t.assign[i]
+			}
+			toolOf[id] = tool
+			cp = append(cp, map[string]any{
+				"turn_seq": e.t.seq, "tool_idx": i, "tool_call_id": id,
+				"tool": tool, "input": string(in),
+				"intent": e.t.intent, "attempt_key": e.key,
+			})
+		}
+	}
+	var tcs []string
+	for tc := range s.outcomes {
+		tcs = append(tcs, tc)
+	}
+	sort.Strings(tcs)
+	var res []map[string]any
+	for _, tc := range tcs {
+		o := s.outcomes[tc]
+		res = append(res, map[string]any{
+			"tool_call_id": tc, "tool": toolOf[tc],
+			"outcome": o[0], "receipt_id": o[1],
+		})
+	}
+	usage := ""
+	if len(s.progressBodies) > 0 {
+		usage = s.progressBodies[len(s.progressBodies)-1]
+	}
+	next := map[string]any{}
+	for k, v := range s.DrainCtx {
+		next[k] = v
+	}
+	next["checkpoint"] = cp
+	next["tool_results"] = res
+	if run, ok := next["run"].(map[string]any); ok {
+		run["usage"] = usage
+	}
+	s.DrainCtx = next
 }
 
 // PreloadTurn installs a recorded turn (it "committed" before the
@@ -190,11 +265,19 @@ func (s *Sim) PreloadTurn(key string, seq int64, intent, calls string, assign []
 	s.turns[key] = &simTurn{seq: seq, intent: intent, calls: calls, assign: assign}
 }
 
+// PreloadOutcome installs a recorded outcome (pre-death result).
+func (s *Sim) PreloadOutcome(toolCallID, outcome, receipt string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.outcomes[toolCallID] = [2]string{outcome, receipt}
+}
+
 // PreloadEffect installs a committed effect (pre-death proposal).
 func (s *Sim) PreloadEffect(key string, receipt map[string]any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.effects[key] = receipt
+	s.receipts[key] = receipt
+	s.effects[key] = true
 }
 
 // Journals (copies under lock).
@@ -218,8 +301,15 @@ func (s *Sim) Finishes() [][2]string {
 	defer s.mu.Unlock()
 	return append([][2]string(nil), s.finishes...)
 }
-func (s *Sim) Beats() int        { s.mu.Lock(); defer s.mu.Unlock(); return s.beats }
-func (s *Sim) Progresses() int   { s.mu.Lock(); defer s.mu.Unlock(); return s.progresses }
+func (s *Sim) Beats() int      { s.mu.Lock(); defer s.mu.Unlock(); return s.beats }
+func (s *Sim) Progresses() int { s.mu.Lock(); defer s.mu.Unlock(); return s.progresses }
+
+// ProgressBodies returns posted usage bodies in order (accuracy proofs).
+func (s *Sim) ProgressBodies() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.progressBodies...)
+}
 func (s *Sim) EffectCount() int  { s.mu.Lock(); defer s.mu.Unlock(); return len(s.effects) }
 func (s *Sim) OutcomeCount() int { s.mu.Lock(); defer s.mu.Unlock(); return len(s.outcomes) }
 
@@ -228,7 +318,7 @@ func (s *Sim) Handler() http.Handler {
 	base := "/v1/t/" + s.Tenant + "/runs/" + s.RunID
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/drain", s.serveDrain)
-	mux.HandleFunc(base+"/context", s.serveJSON(func() any { return s.DrainCtx }))
+	mux.HandleFunc(base+"/context", s.serveJSON(func() any { return s.currentCtx() }))
 	mux.HandleFunc(base+"/turns", s.serveTurns)
 	mux.HandleFunc(base+"/tool-results", s.serveRecords)
 	mux.HandleFunc(base+"/progress", s.serveProgress)
@@ -265,6 +355,15 @@ func (s *Sim) serveJSON(v func() any) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(v())
 	}
+}
+
+func (s *Sim) currentCtx() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ContextFn != nil {
+		return s.ContextFn()
+	}
+	return s.DrainCtx
 }
 
 func (s *Sim) serveTurns(w http.ResponseWriter, r *http.Request) {
@@ -351,9 +450,11 @@ func (s *Sim) serveRecords(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Sim) serveProgress(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.progresses++
+	s.progressBodies = append(s.progressBodies, string(body))
 	if len(s.ProgressQ) > 0 {
 		st := s.ProgressQ[0]
 		s.ProgressQ = s.ProgressQ[1:]
@@ -418,7 +519,7 @@ func (s *Sim) servePropose(w http.ResponseWriter, r *http.Request) {
 		gate.Arrived <- Arrival{ToolCallID: req.ToolCallID, Key: env.Key}
 		park(gate, r)
 	}
-	if rc, ok := s.effects[env.Key]; ok {
+	if rc, ok := s.receipts[env.Key]; ok {
 		if gate := s.PostCommit; gate != nil {
 			gate.Arrived <- Arrival{ToolCallID: req.ToolCallID, Key: env.Key}
 			park(gate, r)
@@ -429,9 +530,15 @@ func (s *Sim) servePropose(w http.ResponseWriter, r *http.Request) {
 	}
 	s.effectSeq++
 	rc := map[string]any{
-		"effect_id":  fmt.Sprintf("ef_%d", s.effectSeq),
 		"receipt_id": fmt.Sprintf("rc_%d", s.effectSeq),
 		"status":     "pending",
+	}
+	// Faithful to Core: only book mints an effect row (escalate
+	// transitions, respond pens a message); ALL tools converge by
+	// key, so the receipt memo covers every tool.
+	if env.Tool == "book" {
+		s.effects[env.Key] = true
+		rc["effect_id"] = fmt.Sprintf("ef_%d", s.effectSeq)
 	}
 	if env.Tool == "respond" {
 		rc["message_id"] = fmt.Sprintf("ms_%d", s.effectSeq)
@@ -440,7 +547,7 @@ func (s *Sim) servePropose(w http.ResponseWriter, r *http.Request) {
 	if env.Tool == "escalate" {
 		rc["state"] = "needs_owner"
 	}
-	s.effects[env.Key] = rc
+	s.receipts[env.Key] = rc
 	if gate := s.PostCommit; gate != nil {
 		gate.Arrived <- Arrival{ToolCallID: req.ToolCallID, Key: env.Key}
 		park(gate, r)

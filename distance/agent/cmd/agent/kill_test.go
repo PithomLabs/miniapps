@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapps/distance/agent/internal/coressim"
+	"github.com/PithomLabs/miniapps/distance/agent/internal/simcore"
 )
 
-func newTestServer(t *testing.T, sim *corresim.Sim) *httptest.Server {
+func newTestServer(t *testing.T, sim *simcore.Sim) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(sim.Handler())
 	t.Cleanup(srv.Close)
@@ -89,14 +89,14 @@ func waitDone(t *testing.T, cr *childRun, d time.Duration) error {
 	}
 }
 
-func waitArrival(t *testing.T, g *corresim.Gate, d time.Duration) corresim.Arrival {
+func waitArrival(t *testing.T, g *simcore.Gate, d time.Duration) simcore.Arrival {
 	t.Helper()
 	select {
 	case a := <-g.Arrived:
 		return a
 	case <-time.After(d):
 		t.Fatalf("no submit arrived in %v", d)
-		return corresim.Arrival{}
+		return simcore.Arrival{}
 	}
 }
 
@@ -132,8 +132,8 @@ func writeScript(t *testing.T) string {
 // resubmit the SAME identity, converge on exactly ONE effect, and
 // finish — with zero disk writes across both processes.
 func TestKillMidSubmitPreCommit(t *testing.T) {
-	sim := corresim.New(corresim.Context(corresim.CtxOptions{}))
-	gate := &corresim.Gate{Arrived: make(chan corresim.Arrival, 8), Release: make(chan struct{}, 8)}
+	sim := simcore.New(simcore.Context(simcore.CtxOptions{}))
+	gate := &simcore.Gate{Arrived: make(chan simcore.Arrival, 8), Release: make(chan struct{}, 8)}
 	sim.PreCommit = gate
 	srv := newTestServer(t, sim)
 	script, workdir := writeScript(t), t.TempDir()
@@ -189,8 +189,8 @@ func TestKillMidSubmitPreCommit(t *testing.T) {
 // resubmit must converge on the ORIGINAL effect + receipt (exactly
 // one provider-side effect, original receipt recorded).
 func TestKillLostResponsePostCommit(t *testing.T) {
-	sim := corresim.New(corresim.Context(corresim.CtxOptions{}))
-	gate := &corresim.Gate{Arrived: make(chan corresim.Arrival, 8), Release: make(chan struct{}, 8)}
+	sim := simcore.New(simcore.Context(simcore.CtxOptions{}))
+	gate := &simcore.Gate{Arrived: make(chan simcore.Arrival, 8), Release: make(chan struct{}, 8)}
 	sim.PostCommit = gate
 	srv := newTestServer(t, sim)
 	script, workdir := writeScript(t), t.TempDir()

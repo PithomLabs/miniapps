@@ -246,6 +246,37 @@ func TestConnectorImportsNoNet(t *testing.T) {
 	}
 }
 
+func TestParseScriptJSON(t *testing.T) {
+	raw := []byte(`[
+ {"text":"hi","stop":"complete","tokens_in":3,"tokens_out":1},
+ {"text":"b","stop":"tool_use","calls":[{"name":"book","input":{"slot":"s"}}],"err":"rate_limited","retry_after":"250ms","latency_ms":5}
+]`)
+	turns, err := ParseScriptJSON(raw)
+	if err != nil || len(turns) != 2 {
+		t.Fatalf("parse: %+v %v", turns, err)
+	}
+	if turns[0].Resp.Text != "hi" || turns[0].Resp.Usage.TokensIn != 3 {
+		t.Fatalf("turn0: %+v", turns[0])
+	}
+	if len(turns[1].Resp.ToolCalls) != 1 || turns[1].Latency != 5*time.Millisecond {
+		t.Fatalf("turn1: %+v", turns[1])
+	}
+	var rl *RateLimitError
+	if !errors.As(turns[1].Err, &rl) || rl.RetryAfter != 250*time.Millisecond {
+		t.Fatalf("rate: %v", turns[1].Err)
+	}
+	for name, bad := range map[string]string{
+		"garbage":   `{oops`,
+		"not array": `{"text":"x"}`,
+		"bad wait":  `[{"err":"rate_limited","retry_after":"soon"}]`,
+		"bad err":   `[{"err":"meltdown"}]`,
+	} {
+		if _, err := ParseScriptJSON([]byte(bad)); err == nil {
+			t.Fatalf("%s: accepted", name)
+		}
+	}
+}
+
 func TestFakeConcurrent(t *testing.T) {
 	const n = 16
 	script := make([]ScriptedTurn, n)

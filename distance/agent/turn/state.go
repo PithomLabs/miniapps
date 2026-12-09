@@ -27,6 +27,7 @@ type recordedOutcome struct {
 type runState struct {
 	loop   *Loop
 	drain  client.DrainResult
+	cx     client.Context // current context (drain's, refreshed per turn)
 	kb     knowledge.Loaded
 	pol    knowledge.Loaded
 	runner *tools.Runner
@@ -81,19 +82,29 @@ func (s *runState) seedFromContext(cx client.Context) error {
 // outcome. beatErr carries the heartbeat goroutine's terminal
 // error (fencing surfaces here while blocked elsewhere).
 func (s *runState) run(ctx context.Context, beatErr <-chan error) (string, string, error, *finishIntent) {
+	// Cooperative budget gate FIRST (drain context): never spend
+	// model calls or proposals against an exhausted ledger.
+	if err := checkBudgets(s.cx.Budgets); err != nil {
+		return s.classify(ctx, beatErr, err)
+	}
 	if err := s.replayOpen(ctx); err != nil {
 		return s.classify(ctx, beatErr, err)
 	}
 	for {
 		if err := s.checkLimits(); err != nil {
-			reason := err.Error()
-			return OutcomeStopped, reason, nil, &finishIntent{outcome: "stopped", reason: reason}
+			return s.classify(ctx, beatErr, err)
 		}
 		done, err := s.oneTurn(ctx)
 		if err != nil {
 			return s.classify(ctx, beatErr, err)
 		}
 		if done {
+			// Final usage post (the completing turn spent model
+			// tokens too — the row must hold complete actuals,
+			// not just the report, so reclaim seeds exactly).
+			if err := s.reportProgress(ctx); err != nil {
+				return s.classify(ctx, beatErr, err)
+			}
 			return OutcomeDone, "", nil, &finishIntent{outcome: "done"}
 		}
 	}
@@ -112,9 +123,16 @@ func (s *runState) classify(ctx context.Context, beatErr <-chan error, err error
 	}
 	if ctx.Err() != nil {
 		if s.loop.now().Sub(s.start) >= s.loop.cfg.Limits.MaxWallTime {
-			return OutcomeStopped, ReasonWallTime, nil, &finishIntent{outcome: "stopped", reason: ReasonWallTime}
+			// Per-process time bound: resumable (reclaim continues).
+			return OutcomeStopped, ReasonWallTime, nil, nil
 		}
-		if beat := nonBlocking(beatErr); beat != nil && !errors.Is(beat, context.Canceled) {
+		// A beat error that merely MIRRORS run death (ctx
+		// Canceled/DeadlineExceeded — e.g., parent cancel killed
+		// an in-flight renew) is not a beat failure: fall through
+		// to canceled. Only non-ctx beat errors (fencing handled
+		// above; e.g., Core 500s) report heartbeat failure.
+		if beat := nonBlocking(beatErr); beat != nil &&
+			!errors.Is(beat, context.Canceled) && !errors.Is(beat, context.DeadlineExceeded) {
 			return OutcomeError, "heartbeat", fmt.Errorf("turn: heartbeat: %w", beat), nil
 		}
 		// Canceled (parent going away): NO finish — reclaim resumes.
@@ -129,6 +147,14 @@ func (s *runState) classify(ctx context.Context, beatErr <-chan error, err error
 	var stop stopError
 	if errors.As(err, &stop) {
 		return OutcomeStopped, string(stop), nil, &finishIntent{outcome: "stopped", reason: string(stop)}
+	}
+	var pause pauseError
+	if errors.As(err, &pause) {
+		// Resumable stop (per-process bounds, wall, budget,
+		// cancel-equivalents): NO finish — reclaim continues
+		// (turns/tools), retries after top-up (budget), or
+		// resumes after restart.
+		return OutcomeStopped, string(pause), nil, nil
 	}
 	var perr *persistentError
 	if errors.As(err, &perr) {
@@ -152,20 +178,52 @@ func isFenced(err error) bool {
 	return errors.Is(err, client.ErrFenced) || errors.Is(err, tools.ErrFenced)
 }
 
-// stopError is an internal limit stop (carries the Reason).
+// stopError is a terminal stop (carries the Reason; the run
+// finishes). pauseError is a resumable stop (same report shape,
+// but NO finish — reclaim continues or retries).
 type stopError string
 
 func (e stopError) Error() string { return string(e) }
+
+type pauseError string
+
+func (e pauseError) Error() string { return string(e) }
 
 func (s *runState) checkLimits() error {
 	l := s.loop.cfg.Limits
 	switch {
 	case s.turns >= l.MaxTurns:
-		return stopError(ReasonMaxTurns)
+		// Per-process work bound: the next reclaim continues
+		// from the checkpoint (bounded work per process,
+		// progress persists).
+		return pauseError(ReasonMaxTurns)
 	case s.tools >= l.MaxToolCalls:
-		return stopError(ReasonMaxTools)
+		return pauseError(ReasonMaxTools)
 	case s.usage.InputTokens+s.usage.OutputTokens >= l.MaxTokens:
+		// Usage-seeded (global monotonic): reclaim would stop
+		// again immediately — terminal, not a redrain loop.
 		return stopError(ReasonMaxTokens)
+	}
+	return nil
+}
+
+// checkBudgets obeys Core's ledger verdicts (no second ledger:
+// the agent never computes spend — it reads found scopes and
+// stops gracefully when Core reports exhaustion, leaving the run
+// for reclaim after top-up). Negative counters are Core data
+// corruption (persistent, loud — consistent with usage-seed).
+func checkBudgets(budgets []client.Budget) error {
+	for _, b := range budgets {
+		if !b.Found {
+			continue
+		}
+		if b.CapMinor < 0 || b.SpentMinor < 0 {
+			return &persistentError{reason: "budgets",
+				err: fmt.Errorf("turn: budget %q has negative counters", b.Scope)}
+		}
+		if b.SpentMinor >= b.CapMinor {
+			return pauseError(ReasonBudgetExhausted)
+		}
 	}
 	return nil
 }

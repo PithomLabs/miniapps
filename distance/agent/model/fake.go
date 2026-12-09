@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"sync"
 	"time"
+
+	v1 "github.com/PithomLabs/miniapps/distance/core/runtime/v1"
 )
 
 // ErrScriptExhausted: the fake ran out of scripted turns (a test
@@ -162,6 +165,66 @@ func shapeCall(c ToolCall) ToolShape {
 		}
 	}
 	return s
+}
+
+// ScriptTurn is the JSON model-script schema (dev scripts, eval
+// corpus, kill drills): scripted model outputs. Err is one of "",
+// "rate_limited" (needs retry_after), "outage", "refused".
+type ScriptTurn struct {
+	Text  string `json:"text"`
+	Calls []struct {
+		Name  string          `json:"name"`
+		Input json.RawMessage `json:"input"`
+	} `json:"calls"`
+	TokensIn   int64  `json:"tokens_in"`
+	TokensOut  int64  `json:"tokens_out"`
+	Stop       string `json:"stop"`
+	Err        string `json:"err"`
+	RetryAfter string `json:"retry_after"`
+	LatencyMs  int64  `json:"latency_ms"`
+}
+
+// ParseScriptJSON decodes a model script into scripted turns
+// (shared by the entrypoint --model-script flag and the D-P5-07
+// eval corpus — one schema, no copies).
+func ParseScriptJSON(raw []byte) ([]ScriptedTurn, error) {
+	var script []ScriptTurn
+	if err := json.Unmarshal(raw, &script); err != nil {
+		return nil, err
+	}
+	turns := make([]ScriptedTurn, 0, len(script))
+	for i, st := range script {
+		t := ScriptedTurn{
+			Resp: Response{
+				Text: st.Text, StopReason: st.Stop,
+				Usage: v1.Usage{TokensIn: st.TokensIn, TokensOut: st.TokensOut, ModelCalls: 1},
+			},
+			Latency: time.Duration(st.LatencyMs) * time.Millisecond,
+		}
+		for _, c := range st.Calls {
+			t.Resp.ToolCalls = append(t.Resp.ToolCalls, ToolCall{
+				Name: v1.Tool(c.Name), Input: c.Input, ProviderID: fmt.Sprintf("script_%d", i),
+			})
+		}
+		t.Resp.Usage.ToolCalls = len(t.Resp.ToolCalls)
+		switch st.Err {
+		case "":
+		case "rate_limited":
+			d, err := time.ParseDuration(st.RetryAfter)
+			if err != nil {
+				return nil, fmt.Errorf("turn %d retry_after: %w", i, err)
+			}
+			t.Err = &RateLimitError{RetryAfter: d}
+		case "outage":
+			t.Err = ErrOutage
+		case "refused":
+			t.Err = ErrProviderRefused
+		default:
+			return nil, fmt.Errorf("turn %d err: unknown %q", i, st.Err)
+		}
+		turns = append(turns, t)
+	}
+	return turns, nil
 }
 
 // errKind reduces a failure to its sentinel base for journaling
