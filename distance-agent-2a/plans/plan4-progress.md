@@ -83,3 +83,4 @@ Current phase row amendments (the table above keeps its P0-era text):
 | P5 | D-P5-05 done 2026-12-09 | six tools + boundary green (evidence `plans/evidence/d-p5-05/`); D-P5-06 next |
 | P5 | D-P5-06 done 2026-12-09 | turn loop + lifecycle green (evidence `plans/evidence/d-p5-06/`); D-P5-07 next |
 | P5 | D-P5-07 done 2026-12-09 | budgets/eval/adversarial green (evidence `plans/evidence/d-p5-07/`); D-P5-08 next |
+| P5 | D-P5-08 done 2026-12-09 | acceptance + report + review-ready PR, STOP unmerged (evidence `plans/evidence/d-p5-08/`); P6 unauthorized |

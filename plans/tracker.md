@@ -45,7 +45,7 @@
 | D-P5-05 | Six tools + boundary | done | plans/evidence/d-p5-05/tools-proof.json |
 | D-P5-06 | Turn loop + statelessness + lifecycle | done | plans/evidence/d-p5-06/turn-proof.json |
 | D-P5-07 | Budgets/usage + eval + adversarial | done | plans/evidence/d-p5-07/eval-proof.json |
-| D-P5-08 | Acceptance gate + report + PR | todo | — |
+| D-P5-08 | Acceptance gate + report + PR | done | plans/evidence/d-p5-08/acceptance-proof.json |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
 P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only

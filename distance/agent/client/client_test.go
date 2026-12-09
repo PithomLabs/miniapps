@@ -299,6 +299,35 @@ func TestProposeHappy(t *testing.T) {
 	}
 }
 
+func TestFinishHappy(t *testing.T) {
+	d := newDouble()
+	d.on("/v1/t/tn_1/runs/rn_1/finish", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"applied": true, "status": "succeeded", "stop_reason": ""})
+	})
+	srv := d.server(t)
+	defer srv.Close()
+	res, err := testClient(t, srv).Finish(context.Background(), "tok", "tn_1", "rn_1", "done", "")
+	if err != nil || !res.Applied || res.Status != "succeeded" {
+		t.Fatalf("finish: %+v %v", res, err)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(d.calls()[0].Body, &body); err != nil || body["outcome"] != "done" {
+		t.Fatalf("body: %s", d.calls()[0].Body)
+	}
+}
+
+func TestFinishMalformed(t *testing.T) {
+	d := newDouble()
+	d.on("/v1/t/tn_1/runs/rn_1/finish", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"applied": true})
+	})
+	srv := d.server(t)
+	defer srv.Close()
+	if _, err := testClient(t, srv).Finish(context.Background(), "tok", "tn_1", "rn_1", "done", ""); !errors.Is(err, ErrMalformedResponse) {
+		t.Fatalf("short receipt: %v", err)
+	}
+}
+
 func TestErrorMapping(t *testing.T) {
 	cases := []struct {
 		status int
