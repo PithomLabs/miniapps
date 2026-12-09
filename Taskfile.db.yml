@@ -1,0 +1,19 @@
+# Distance database surface (A-20; D-P2-02 owns migrate/check, D-P2-04 seed).
+# DSN resolves in dbctl: $DISTANCE_DATABASE_URL wins, else ./.dev/dsn.
+version: "3"
+
+tasks:
+  migrate:
+    desc: Apply pending SQL migrations + river tables (idempotent)
+    cmds:
+      - go run ./distance/db/cmd/dbctl up
+
+  check:
+    desc: Assert schema current + river present + PG18 (read-only, fail-closed)
+    cmds:
+      - go run ./distance/db/cmd/dbctl status
+
+  seed:
+    desc: Upsert the deterministic fixture baseline (idempotent)
+    cmds:
+      - go run ./distance/db/cmd/dbctl seed

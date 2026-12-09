@@ -20,3 +20,6 @@ coverage*.html
 # Local scratch (never evidence: evidence lives in plans/evidence/ and IS committed)
 /tmp/
 *.tmp
+
+# P2 local-dev state (DSNs, generated secrets — never committed)
+/.dev/

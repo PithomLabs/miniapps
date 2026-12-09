@@ -1,0 +1,85 @@
+// Command dbctl drives Distance schema operations (D-P2-02):
+//
+//	dbctl up      apply pending SQL migrations + river tables (idempotent)
+//	dbctl status  print applied version, river presence, PG major (read-only)
+//
+// DSN resolves as DISTANCE_DATABASE_URL (explicit wins) else ./.dev/dsn
+// (dev checkout default). DSN bytes never touch stdout (only the host).
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	distance_db "github.com/PithomLabs/miniapps/distance/db"
+)
+
+func resolveDSN() (string, error) {
+	if v := os.Getenv("DISTANCE_DATABASE_URL"); v != "" {
+		return v, nil
+	}
+	raw, err := os.ReadFile(".dev/dsn")
+	if err != nil {
+		return "", fmt.Errorf("no DISTANCE_DATABASE_URL and no .dev/dsn (run dev:up first)")
+	}
+	return strings.TrimSpace(string(raw)), nil
+}
+
+func hostOf(dsn string) string {
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return "?"
+	}
+	return u.Hostname()
+}
+
+func main() {
+	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "seed") {
+		fmt.Fprintln(os.Stderr, "usage: dbctl up|status|seed")
+		os.Exit(2)
+	}
+	dsn, err := resolveDSN()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dbctl:", err)
+		os.Exit(1)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if os.Args[1] == "status" {
+		applied, riverOK, pgMajor, err := distance_db.Status(ctx, dsn)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: status:", err)
+			os.Exit(1)
+		}
+		latest, err := distance_db.LatestAvailable()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("host=%s pg=%s applied=%d latest=%d river=%v\n", hostOf(dsn), pgMajor, applied, latest, riverOK)
+		if pgMajor != "18" || applied != latest || !riverOK {
+			os.Exit(1)
+		}
+		return
+	}
+	if os.Args[1] == "seed" {
+		res, err := distance_db.Seed(ctx, dsn)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: seed:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("host=%s seeded tenants=%d projects=%d users=%d jobs=%d\n",
+			hostOf(dsn), res.Tenants, res.Projects, res.Users, res.Jobs)
+		return
+	}
+	ver, err := distance_db.Migrate(ctx, dsn)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dbctl: migrate:", err)
+		os.Exit(1)
+	}
+	fmt.Printf("host=%s migrated=%d\n", hostOf(dsn), ver)
+}

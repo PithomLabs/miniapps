@@ -10,3 +10,13 @@ tasks:
     desc: Hermetic suite across modules — gofmt + vet + go test -race
     cmds:
       - ./scripts/ci/test-all.sh unit
+
+  integration:
+    desc: Root suite against disposable Docker PG18 (reaped after)
+    cmds:
+      - ./scripts/runtime/test-db.sh . DISTANCE_TEST_DATABASE_URL
+
+  lifecycle:
+    desc: Kill/restart + supervisor drills against disposable Docker PG18
+    cmds:
+      - ./scripts/runtime/test-db.sh . DISTANCE_TEST_DATABASE_URL -run 'TestLifecycle' -v

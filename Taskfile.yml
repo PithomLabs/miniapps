@@ -4,7 +4,9 @@ includes:
   test: ./Taskfile.test.yml
   evidence: ./Taskfile.evidence.yml
   mompop: ./Taskfile.mompop.yml
-# Later phases add: dev, db, slack, fly, neon (P2 owns dev/db; live surfaces stay gated).
+  dev: ./Taskfile.dev.yml
+  db: ./Taskfile.db.yml
+# Later phases add: slack, fly, neon (live surfaces stay gated).
 
 tasks:
   default:
