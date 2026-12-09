@@ -6,13 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/PithomLabs/miniapps/distance/db/seed/knowledge"
 )
 
 // TestManifestMatchesEmbeddedBytes pins the manifest to the corpus:
 // every entry resolves to bytes whose hash and length match exactly.
 // A content edit without a manifest update (or vice versa) fails here.
 func TestManifestMatchesEmbeddedBytes(t *testing.T) {
-	raw, err := corpusFS.ReadFile("corpus/v1/manifest.json")
+	raw, err := knowledge.FS.ReadFile("v1/manifest.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +26,7 @@ func TestManifestMatchesEmbeddedBytes(t *testing.T) {
 		t.Fatalf("manifest: %+v", m)
 	}
 	for _, e := range m.Entries {
-		b, err := corpusFS.ReadFile("corpus/v1/" + e.File)
+		b, err := knowledge.FS.ReadFile("v1/" + e.File)
 		if err != nil {
 			t.Fatal(err)
 		}

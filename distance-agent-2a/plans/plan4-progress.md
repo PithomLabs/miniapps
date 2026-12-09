@@ -79,3 +79,4 @@ Current phase row amendments (the table above keeps its P0-era text):
 | P5 | ACTIVE (owner GO 2026-12-09, prompt5) | branch `distance/p5-agent-runtime`; cards D-P5-01..08; P6–P13 unauthorized |
 | P5 | D-P5-01..02 done 2026-12-09 | arch + Core agent-service API green (evidence `plans/evidence/d-p5-02/`); D-P5-03 next |
 | P5 | D-P5-03 done 2026-12-09 | agent model boundary green (evidence `plans/evidence/d-p5-03/`); D-P5-04 next |
+| P5 | D-P5-04 done 2026-12-09 | pinned knowledge loads green (evidence `plans/evidence/d-p5-04/`); D-P5-05 next |

@@ -2,16 +2,19 @@ package digests
 
 import (
 	"crypto/sha256"
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/PithomLabs/miniapps/distance/db/seed/knowledge"
 )
 
-//go:embed corpus/v1/*.md corpus/v1/manifest.json
-var corpusFS embed.FS
+// Corpus bytes come from the single-sourced seed corpus
+// (distance/db/seed/knowledge, D-P5-04) — this package owns
+// resolution (addressing, verification, defaults), never a copy of
+// the content. FS paths are v1-relative ("v1/kb-v1.md", …).
 
 // MaxBlobBytes bounds served content (fail-closed on oversize).
 const MaxBlobBytes = 1 << 20
@@ -42,7 +45,7 @@ type Manifest struct {
 
 func loadManifest() (Manifest, error) {
 	var m Manifest
-	raw, err := corpusFS.ReadFile("corpus/v1/manifest.json")
+	raw, err := knowledge.FS.ReadFile("v1/manifest.json")
 	if err != nil {
 		return m, err
 	}
@@ -108,7 +111,7 @@ func Resolve(digest string) ([]byte, error) {
 		if e.Digest != digest {
 			continue
 		}
-		raw, err := corpusFS.ReadFile("corpus/v1/" + e.File)
+		raw, err := knowledge.FS.ReadFile("v1/" + e.File)
 		if err != nil {
 			return nil, err
 		}
