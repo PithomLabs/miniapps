@@ -29,6 +29,7 @@
 | D-P3-05 | Item projection contract (read-model only) | done | plans/evidence/d-p3-05/projection-proof.json |
 | D-P3-06 | Deterministic seed evolution | done | plans/evidence/d-p3-06/seed-proof.json |
 | D-P3-07 | Transactional integrity + concurrency proofs | done | plans/evidence/d-p3-07/txproof-proof.json |
+| D-P3-08 | P3 acceptance gate | done | plans/evidence/d-p3-08/acceptance-proof.json |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
 P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only
