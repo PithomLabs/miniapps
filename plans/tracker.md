@@ -42,7 +42,7 @@
 | D-P5-02 | Core agent-service API (Role 2b) | done | plans/evidence/d-p5-02/api-proof.json |
 | D-P5-03 | Model adapter + fake | done | plans/evidence/d-p5-03/model-proof.json |
 | D-P5-04 | Pinned knowledge loads | done | plans/evidence/d-p5-04/knowledge-proof.json |
-| D-P5-05 | Six tools + boundary | todo | — |
+| D-P5-05 | Six tools + boundary | done | plans/evidence/d-p5-05/tools-proof.json |
 | D-P5-06 | Turn loop + statelessness + lifecycle | todo | — |
 | D-P5-07 | Budgets/usage + eval + adversarial | todo | — |
 | D-P5-08 | Acceptance gate + report + PR | todo | — |

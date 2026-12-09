@@ -144,3 +144,4 @@ The ultimate goal is not merely to build a chatbot. It is to demonstrate that Mi
 - D-P5-02 done 2026-12-09: Core agent-service API (claims, checkpoint, proposals, digests, availability) with 21-test API battery + critical lost-response replay proof; evidence in `plans/evidence/d-p5-02/`.
 - D-P5-03 done 2026-12-09: agent model boundary (provider interface, scripted fake, keyless connector stub) 10/10 hermetic; evidence in `plans/evidence/d-p5-03/`.
 - D-P5-04 done 2026-12-09: pinned knowledge loads (agent verifier + single-sourced seed corpus, resolver rewired) 12/12 hermetic, integration 25 ok; evidence in `plans/evidence/d-p5-04/`.
+- D-P5-05 done 2026-12-09: six v1 tools + Core boundary (v1-mirror strictness pinned behaviorally, receipts recorded, no agent-side effects) 15/15 hermetic; evidence in `plans/evidence/d-p5-05/`.
