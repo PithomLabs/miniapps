@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
-	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 	"github.com/PithomLabs/miniapps/distance/core/jobs"
 	"github.com/PithomLabs/miniapps/distance/db/store"
 	riverqueue "github.com/riverqueue/river"
@@ -58,10 +57,23 @@ func (w *ExecuteWorker) Work(ctx context.Context, job *riverqueue.Job[jobs.Execu
 	}
 	decision, err := d.Authorizer.Authorize(ctx, tenant, effectID, job.Args.RunID)
 	if err != nil {
+		// Budget exhaustion is owner-actionable, not retryable:
+		// cancel the job (the effect stays pending, the claim
+		// lapses) instead of churning River attempts until the
+		// budget dies. Owner raise + Resume re-drives through R1
+		// recovery, which proves non-execution before
+		// re-authorizing. Contention and infra errors keep
+		// retrying (transient, self-resolving).
+		if errors.Is(err, store.ErrBudgetExhausted) {
+			return riverqueue.JobCancel(err)
+		}
 		return err
 	}
 	if !decision.Allow {
 		return w.recordRefused(ctx, tenant, effectID, key, generation, decision.Reason)
+	}
+	if proceed, err := preExecutionFence(ctx, d.Claims, key, generation); err != nil || !proceed {
+		return err
 	}
 	outcome, err := d.Executor.Execute(ctx, tenant, ef)
 	if err != nil {
@@ -157,71 +169,93 @@ func (w *ExecuteWorker) recordRefused(ctx context.Context, tenant, effectID stri
 // record persists an execution outcome behind two fences: the K6 claim
 // generation (adopted-away executions stand down silently) and the
 // conversation generation (takeover/hand-back mid-flight disowns the
-// result). A stale recording refuses with typed stale_generation and
-// decides the key — late completions can neither rewrite history nor
-// execute twice. Done/failed decide the key; UNKNOWN records the
-// domain row, enqueues reconciliation, and leaves the key undecided
-// for adopt-reconcile handoff.
+// result). Generation check and outcome write share ONE transaction
+// holding the conversation row lock — the same boundary takeover uses
+// — so no takeover can slip between check and record. A stale
+// recording marks UNKNOWN with typed stale_generation, enqueues
+// reconciliation, and leaves the K6 key undecided (ADR-0001: a stale
+// worker must neither decide the effect nor poison the key; the
+// provider may already have applied). Reconciled-terminal rows win
+// over late records (read inside the tx). Done/failed decide the key
+// after commit; UNKNOWN records the domain row, enqueues
+// reconciliation, and leaves the key undecided for adopt-reconcile
+// handoff. K6 decisions and River enqueues happen after commit (K6
+// cannot join caller transactions); a crash between commit and
+// follow-up converges via decided-key replay, reconcile routing, or
+// the unknown sweep.
 func (w *ExecuteWorker) record(ctx context.Context, tenant, effectID string, key idempotency.Key, generation int64, runID, convID string, outcome ExecOutcome) error {
 	d := w.Deps
 	if err := idempotency.NewFence(d.Claims, key, generation).Check(ctx); err != nil {
 		return nil
 	}
-	ef, err := d.Store.GetEffect(ctx, tenant, effectID)
+	tx, err := d.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	conv, err := d.Store.GetConversation(ctx, tenant, ef.ConversationID)
+	defer func() { _ = tx.Rollback(ctx) }()
+	s := d.Store.WithTx(tx)
+	ef, err := s.GetEffect(ctx, tenant, effectID)
+	if err != nil {
+		return err
+	}
+	switch ef.Status {
+	case store.EffectDone, store.EffectFailed, store.EffectRefused:
+		return nil
+	}
+	conv, err := s.LockConversation(ctx, tenant, ef.ConversationID)
 	if err != nil {
 		return err
 	}
 	if ef.Generation != conv.Generation {
 		stale := fmt.Sprintf("stale_generation:%d->%d", ef.Generation, conv.Generation)
-		if err := d.Store.SetEffectOutcome(ctx, tenant, effectID, store.EffectRefused, stale); err != nil {
+		if err := s.SetEffectOutcome(ctx, tenant, effectID, store.EffectUnknown, stale); err != nil {
 			return err
 		}
-		return d.Claims.Complete(ctx, key, encodeOutcome(store.EffectRefused, stale))
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+		return enqueueReconcile(ctx, d, tenant, jobs.SubjectEffect, effectID)
 	}
 	switch outcome.Status {
 	case store.EffectDone, store.EffectFailed:
-		if err := d.Store.SetEffectOutcome(ctx, tenant, effectID, outcome.Status, outcome.OutcomeRef); err != nil {
+		if err := s.SetEffectOutcome(ctx, tenant, effectID, outcome.Status, outcome.OutcomeRef); err != nil {
 			return err
 		}
 		if outcome.ReceiptID != "" {
-			if err := w.recordReceipt(ctx, tenant, runID, convID, outcome.ReceiptID); err != nil {
+			if err := w.recordReceipt(ctx, s, tenant, runID, convID, outcome.ReceiptID); err != nil {
 				return err
 			}
 		}
-		return d.Claims.Complete(ctx, key, encodeOutcome(outcome.Status, outcome.OutcomeRef))
-	case store.EffectUnknown:
-		if err := d.Store.SetEffectOutcome(ctx, tenant, effectID, store.EffectUnknown, outcome.OutcomeRef); err != nil {
+		if err := tx.Commit(ctx); err != nil {
 			return err
 		}
-		rec := &jobs.ReconcileArgs{
-			TenantArgs:  &t1river.TenantArgs{},
-			SubjectType: jobs.SubjectEffect,
-			SubjectID:   effectID,
+		return d.Claims.Complete(ctx, key, encodeOutcome(outcome.Status, outcome.OutcomeRef))
+	case store.EffectUnknown:
+		if err := s.SetEffectOutcome(ctx, tenant, effectID, store.EffectUnknown, outcome.OutcomeRef); err != nil {
+			return err
 		}
-		_, err := t1river.Enqueue(ctx, d.Client, d.Auth, tenant, rec, nil)
-		return err
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+		return enqueueReconcile(ctx, d, tenant, jobs.SubjectEffect, effectID)
 	default:
 		return errors.New("worker: executor returned unknown status " + outcome.Status)
 	}
 }
 
 // recordReceipt files the effect audit receipt (D-P4-05 owns richer
-// digest binding; the worker records run/policy/knowledge linkage).
-func (w *ExecuteWorker) recordReceipt(ctx context.Context, tenant, runID, convID, receiptID string) error {
-	d := w.Deps
+// digest binding; the worker records run/policy/knowledge linkage)
+// inside the caller's record transaction.
+func (w *ExecuteWorker) recordReceipt(ctx context.Context, s *store.Store, tenant, runID, convID, receiptID string) error {
 	digests := []byte("{}")
 	if convID != "" {
-		if conv, err := d.Store.GetConversation(ctx, tenant, convID); err == nil {
+		if conv, err := s.GetConversation(ctx, tenant, convID); err == nil {
 			digests, _ = json.Marshal(map[string]string{
 				"run": runID, "policy": conv.PolicyDigest, "knowledge": conv.KnowledgeDigest,
 			})
 		}
 	}
-	_, err := d.Store.RecordReceipt(ctx, tenant, receiptID, store.ReceiptEffect, store.ReceiptLive, digests, "core-worker")
+	_, err := s.RecordReceipt(ctx, tenant, receiptID, store.ReceiptEffect, store.ReceiptLive, digests, "core-worker")
 	if errors.Is(err, store.ErrAlreadyExists) {
 		return nil
 	}

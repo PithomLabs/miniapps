@@ -72,7 +72,7 @@ func testReconciler(t *testing.T, p *pgxpool.Pool, fp *FakeProvider) (*Reconcile
 		t.Fatal(err)
 	}
 	return &Reconciler{
-		Store: s, Claims: idempotency.NewMemory(), Provider: fp,
+		Pool: p, Store: s, Claims: idempotency.NewMemory(), Provider: fp,
 		Client: client, Auth: auth.CoreTenantAuth{Store: s}, AdoptTTL: time.Minute,
 	}, s
 }

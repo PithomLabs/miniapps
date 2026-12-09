@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 	"github.com/PithomLabs/miniapps/distance/core/jobs"
 	"github.com/PithomLabs/miniapps/distance/db/machine"
@@ -43,6 +44,10 @@ func (g *gateExecutor) Execute(ctx context.Context, tenant string, ef *store.Eff
 func TestForcedTakeoverRace(t *testing.T) {
 	p := testPool(t)
 	d, _, _, _, _, _ := testDeps(t, p)
+	// Millisecond claim lease: the re-drive below must observe expiry.
+	// (Fences are generation-only, so the lapse alone changes nothing
+	// until someone adopts — nobody does in this test.)
+	d.LeaseTTL = time.Millisecond
 	ctx, cancel := ctxTest()
 	defer cancel()
 	tn, pr, ct := fixtureTenant(t, d.Store)
@@ -96,18 +101,38 @@ func TestForcedTakeoverRace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != store.EffectRefused {
-		t.Fatalf("late completion recorded %s, want refused", got.Status)
+	// ADR-0001 (remediation amendment): a stale worker marks UNKNOWN
+	// with the typed stale_generation marker and leaves the K6 key
+	// undecided — it must neither decide the effect (the provider may
+	// already have applied) nor poison the key for the legitimate
+	// owner. Reconciliation observes first, then resolves.
+	if got.Status != store.EffectUnknown {
+		t.Fatalf("late completion recorded %s, want unknown", got.Status)
 	}
 	want := "stale_generation:0->1"
 	if got.OutcomeRef != want {
 		t.Fatalf("outcome ref %q, want %q", got.OutcomeRef, want)
 	}
-	// A racing re-execution converges on the refusal (no second call).
-	if err := w.Work(ctx, job); err != nil {
+	key := idempotency.Key{Tenant: tn, Namespace: EffectClaimNamespace, Key: ef.IdempotencyKey}
+	out, err := d.Claims.Lookup(ctx, key)
+	if err != nil {
 		t.Fatal(err)
 	}
+	if out.Completed || out.Failed {
+		t.Fatalf("stale worker decided the key: %+v", out)
+	}
+	if n := count(t, p, `SELECT COUNT(*) FROM river_job WHERE kind = 'reconcile.unknown'
+		AND args->>'subject_id' = $1`, ef.ID); n != 1 {
+		t.Fatalf("reconcile jobs: %d", n)
+	}
+	// A racing re-execution defers to reconciliation (no second call):
+	// with the lease lapsed and no authorized-retry record, adopt
+	// routes to reconcile and stands down.
+	time.Sleep(20 * time.Millisecond)
+	if err := w.Work(ctx, job); err != nil {
+		t.Fatalf("re-drive: %v", err)
+	}
 	if gate.calls.Load() != 1 {
-		t.Fatalf("provider calls after replay: %d", gate.calls.Load())
+		t.Fatalf("provider calls after re-drive: %d", gate.calls.Load())
 	}
 }

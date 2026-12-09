@@ -5,16 +5,20 @@ import (
 	"errors"
 	"time"
 
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 	"github.com/PithomLabs/miniapps/distance/core/jobs"
 	"github.com/PithomLabs/miniapps/distance/db/store"
 	riverqueue "github.com/riverqueue/river"
 )
 
-// ReconcileWorker runs reconcile.unknown: subjects no longer UNKNOWN
-// converge silently; UNKNOWN subjects go to the SubjectReconciler seam
-// (D-P4-04: fake providers + K6 evidence evaluation). Terminal
-// resolutions apply to the domain row; transient failures return for
-// River retry/backoff (bounded by the client budget).
+// ReconcileWorker runs reconcile.unknown: terminal subjects converge
+// silently; UNKNOWN subjects go to the SubjectReconciler seam
+// (D-P4-04: fake providers + K6 evidence evaluation); pending effects
+// and queued notifications with expired undecided claims go to R1
+// claim recovery (live or never-claimed keys stay out — the normal
+// paths own them). Terminal resolutions apply to the domain row;
+// transient failures return for River retry/backoff (bounded by the
+// client budget).
 type ReconcileWorker struct {
 	riverqueue.WorkerDefaults[jobs.ReconcileArgs]
 	Deps *Deps
@@ -38,8 +42,19 @@ func (w *ReconcileWorker) Work(ctx context.Context, job *riverqueue.Job[jobs.Rec
 			}
 			return err
 		}
-		if ef.Status != store.EffectUnknown {
+		switch ef.Status {
+		case store.EffectDone, store.EffectFailed, store.EffectRefused:
 			return nil
+		case store.EffectUnknown:
+		case store.EffectPending, store.EffectAuthorized:
+			route, err := recoveryGate(ctx, d.Claims, idempotency.Key{
+				Tenant: tenant, Namespace: EffectClaimNamespace, Key: ef.IdempotencyKey,
+			})
+			if err != nil || !route {
+				return err
+			}
+		default:
+			return riverqueue.JobCancel(errors.New("worker: reconcile effect in status " + ef.Status))
 		}
 		res, err := d.Reconciler.ReconcileEffect(ctx, tenant, ef.ID)
 		if err != nil {
@@ -54,8 +69,19 @@ func (w *ReconcileWorker) Work(ctx context.Context, job *riverqueue.Job[jobs.Rec
 			}
 			return err
 		}
-		if n.Status != "unknown" {
+		switch n.Status {
+		case "delivered", "failed":
 			return nil
+		case "unknown":
+		case "queued":
+			route, err := recoveryGate(ctx, d.Claims, idempotency.Key{
+				Tenant: tenant, Namespace: NotifyClaimNamespace, Key: n.ID,
+			})
+			if err != nil || !route {
+				return err
+			}
+		default:
+			return riverqueue.JobCancel(errors.New("worker: reconcile notification in status " + n.Status))
 		}
 		res, err := d.Reconciler.ReconcileNotification(ctx, tenant, n.ID)
 		if err != nil {
@@ -67,9 +93,33 @@ func (w *ReconcileWorker) Work(ctx context.Context, job *riverqueue.Job[jobs.Rec
 	}
 }
 
+// recoveryGate reports whether a non-terminal, non-UNKNOWN subject
+// needs R1 claim recovery: expired + undecided claims route to the
+// engine; live (holder active) and missing (never claimed) keys stay
+// out — the normal claim/execute paths own them. Decided keys route
+// through so the engine reports the invariant break loudly (decided
+// key + non-terminal domain is unreachable: every decision path
+// writes the domain row first).
+func recoveryGate(ctx context.Context, claims idempotency.Store, key idempotency.Key) (bool, error) {
+	out, err := claims.Lookup(ctx, key)
+	if err != nil {
+		if errors.Is(err, idempotency.ErrNoClaim) {
+			return false, nil
+		}
+		return false, err
+	}
+	if out.Completed || out.Failed {
+		return true, nil
+	}
+	if time.Until(out.LeaseUntil) > 0 {
+		return false, nil
+	}
+	return true, nil
+}
+
 func (w *ReconcileWorker) applyEffect(ctx context.Context, tenant, effectID string, res ReconcileResolution) error {
 	switch res.Status {
-	case store.EffectDone, store.EffectFailed:
+	case store.EffectDone, store.EffectFailed, store.EffectRefused:
 		return w.Deps.Store.SetEffectOutcome(ctx, tenant, effectID, res.Status, res.OutcomeRef)
 	case "":
 		if res.RetryAfter <= 0 {

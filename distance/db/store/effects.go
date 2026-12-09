@@ -39,6 +39,30 @@ type Effect struct {
 	UpdatedAt   time.Time
 }
 
+// LockEffect reads one effect holding a row lock (FOR UPDATE).
+// Tx-only: call on a WithTx store inside the operation that owns the
+// lock scope. The R1 recovery fast path uses it to serialize against
+// in-flight authorization transactions (which row-lock the effect via
+// the conditional pending→authorized flip): the re-read under lock
+// observes post-commit truth, never a torn authorization. Lock only
+// the effect row here — never nest the conversation lock inside (see
+// SpendTx's global lock order).
+func (s *Store) LockEffect(ctx context.Context, tenantID, id string) (*Effect, error) {
+	e := &Effect{}
+	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id, kind,
+		idempotency_key, generation, status, outcome_ref, subject_type,
+		subject_id, created_at, updated_at
+		FROM effects WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+		id, tenantID).Scan(
+		&e.ID, &e.TenantID, &e.ConversationID, &e.Kind, &e.IdempotencyKey,
+		&e.Generation, &e.Status, &e.OutcomeRef, &e.SubjectType,
+		&e.SubjectID, &e.CreatedAt, &e.UpdatedAt)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return e, nil
+}
+
 // CreateEffect proposes an effect on a same-tenant conversation. A
 // duplicate idempotency key returns ErrAlreadyExists (callers load the
 // winner via GetEffectByKey for K6 replay).

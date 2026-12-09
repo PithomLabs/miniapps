@@ -68,6 +68,58 @@ prove what the dead holder did, so only recorded evidence — never the
 adopt itself — unlocks re-execution. Fresh claims still execute via
 steps 1–4 unchanged.
 
+## Amendment (remediation round, 2026-12-09): claim-first ordering + recovery fencing
+
+The original decision numbers authorize(1)→claim(2). The
+implementation claims first — authorize second, deliberately, and
+this amendment adopts that ordering as the governing shape:
+
+1. **Claim (outside tx):** K6 `Claim`, decided-key replay, live-lease
+   stand-down, or adopt-with-authorized-retry (amendment above).
+2. **Authorize (short tx, no I/O):** as step 1 of the original
+   decision (generation compare, price, debit, attempt row).
+3. **Execute (outside tx):** behind a pre-execution fence check.
+4. **Record (short tx, fenced + conversation-locked):** as step 4 of
+   the original decision, with stale ⇒ `UNKNOWN` + marker, key
+   undecided.
+
+Rationale: the claim establishes single-winner mutual exclusion
+*before* anything paid happens. Authorize-first would let two
+workers both pay before one loses the claim (authorize+pay-then-
+fail-to-claim TOCTOU); claim-first plus the single-winner
+`pending→authorized` flip pays at most once per effect.
+
+Fence semantics (verified at `kernel@v0.1.4/idempotency.go`,
+`Fence.Check`): generation equality ONLY — no lease-liveness
+check. An expired-but-unadopted holder still passes fence checks.
+Therefore lease expiry invalidates nothing; only adoption (or a
+terminal decision) kills a generation. Recovery consequences:
+
+- The pending-effect fast path MUST adopt (short bounded TTL, no DB
+  lock held) BEFORE recording authorized-retry for the NEW
+  generation; then it locks the effect row, re-reads status, and
+  records only if still `pending`. If authorization committed, the
+  fast path is abandoned for provider-evidence reconciliation, which
+  reuses the already-established adoption as its quiescence proof
+  (never a second adoption against the live lease).
+- `authorized`/`queued` + expired claim ⇒ full provider-evidence
+  path (ambiguous by construction); queued notifications NEVER take
+  the fast path.
+- Stale post-execution ⇒ `UNKNOWN` + `stale_generation` marker, key
+  undecided; stale reconciliation is observation-first (applied ⇒
+  done, terminal ⇒ failed, auth-absent + quiescence + stale ⇒
+  refused, else stays `UNKNOWN`); stale effects are never blindly
+  re-executed.
+- The record transaction holds the conversation row lock (the same
+  boundary takeover uses), so generation check and outcome write
+  serialize against takeover by construction.
+- Pre-execution fence failure ⇒ stand down without entering the
+  provider (covers adopted-before-check). Adoption racing a passed
+  fence check is covered ONLY by provider-side idempotency plus
+  reconciliation: every provider contract MUST state its
+  deduplication key, fakes MUST implement it, and tests MUST prove
+  same-key redelivery applies once.
+
 ## Consequences (invariants preserved, test obligations)
 
 - Stale workers can neither pass fencing (double generation check: authorize

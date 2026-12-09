@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 	"github.com/PithomLabs/miniapps/distance/core/jobs"
 	"github.com/PithomLabs/miniapps/distance/db/machine"
@@ -69,7 +70,48 @@ func (w *SweepWorker) Work(ctx context.Context, job *riverqueue.Job[jobs.SweepAr
 			continue
 		}
 	}
+	stuck, err := d.Store.ListStuckNotifications(ctx, tenant, cutoff, StaleSweepLimit)
+	if err != nil {
+		return err
+	}
+	for _, id := range stuck {
+		if err := w.reapStuckNotify(ctx, tenant, id); err != nil {
+			continue
+		}
+	}
 	return nil
+}
+
+// reapStuckNotify recovers one long-queued notification (retryable
+// sender failure whose job died): never-claimed keys re-enqueue the
+// send directly (convergent unique keys — a racing live job
+// converges, never duplicates); expired undecided claims go to
+// provider-evidence reconciliation; live and decided keys stay out.
+// Stuck-pending EFFECTS are deliberately not swept: effect
+// non-progress is either budget exhaustion (owner raise + Resume
+// re-drives through R1 recovery) or a transient the in-flight job's
+// own retries cover; sweeping them would churn adopt/record cycles
+// against still-exhausted budgets every pass.
+func (w *SweepWorker) reapStuckNotify(ctx context.Context, tenant, notifID string) error {
+	d := w.Deps
+	key := idempotency.Key{Tenant: tenant, Namespace: NotifyClaimNamespace, Key: notifID}
+	out, err := d.Claims.Lookup(ctx, key)
+	if err != nil {
+		if errors.Is(err, idempotency.ErrNoClaim) {
+			_, err := t1river.Enqueue(ctx, d.Client, d.Auth, tenant, &jobs.NotifyArgs{
+				TenantArgs: &t1river.TenantArgs{}, NotificationID: notifID,
+			}, nil)
+			return err
+		}
+		return err
+	}
+	if out.Completed || out.Failed {
+		return nil
+	}
+	if time.Until(out.LeaseUntil) > 0 {
+		return nil
+	}
+	return enqueueReconcile(ctx, d, tenant, jobs.SubjectNotification, notifID)
 }
 
 // reapUnknown re-enqueues reconciliation for one long-UNKNOWN subject

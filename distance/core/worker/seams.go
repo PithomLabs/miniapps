@@ -143,15 +143,22 @@ type NotificationSender interface {
 	Send(ctx context.Context, tenant string, n *store.Notification) (SendOutcome, error)
 }
 
-// ReconcileResolution applies to one UNKNOWN subject (D-P4-04).
+// ReconcileResolution applies to one reconciled subject (D-P4-04,
+// extended by the R1/R2 remediation round).
 type ReconcileResolution struct {
-	Status     string // done or failed (terminal); empty + RetryAfter to requeue
+	// Status: done, failed, or refused (terminal); empty + RetryAfter
+	// to defer with River retry. Refused is the stale-terminal
+	// outcome (confirmed not re-executable, never executed-blind).
+	Status     string
 	OutcomeRef string
 	RetryAfter time.Duration
 }
 
-// SubjectReconciler evaluates UNKNOWN subjects against provider
-// evidence (D-P4-04: fake providers + K6 Evaluate in P4).
+// SubjectReconciler evaluates subjects against provider evidence
+// (D-P4-04: fake providers + K6 Evaluate in P4). UNKNOWN subjects
+// resolve through evidence; pending/queued subjects with expired
+// undecided claims recover through adoption-first claim recovery;
+// terminal subjects never reach here (the worker converges them).
 type SubjectReconciler interface {
 	ReconcileEffect(ctx context.Context, tenant, effectID string) (ReconcileResolution, error)
 	ReconcileNotification(ctx context.Context, tenant, notificationID string) (ReconcileResolution, error)

@@ -298,6 +298,17 @@ func (s *Store) ListUnknownNotifications(ctx context.Context, tenantID string, b
 	return s.listStuckByStatus(ctx, "notifications", tenantID, "unknown", before, limit)
 }
 
+// ListStuckNotifications returns IDs of notifications stuck QUEUED
+// since before cutoff (retryable sender failures whose jobs died),
+// oldest first, capped. Tenant-scoped; sweep input. The sweep
+// subjects only those with expired undecided K6 claims to
+// provider-evidence reconciliation; live claims stay with their
+// holder. Queued is ambiguous (send may have run), so recovery is
+// evidence-gated, never blind.
+func (s *Store) ListStuckNotifications(ctx context.Context, tenantID string, before time.Time, limit int) ([]string, error) {
+	return s.listStuckByStatus(ctx, "notifications", tenantID, "queued", before, limit)
+}
+
 func (s *Store) listStuckByStatus(ctx context.Context, table, tenantID, status string, before time.Time, limit int) ([]string, error) {
 	if table != "effects" && table != "notifications" {
 		return nil, errors.New("store: stuck-list table not allowlisted")
@@ -326,6 +337,14 @@ const (
 	ReconcileApplied = "applied"
 	// ReconcileTerminal: provider terminally refused it.
 	ReconcileTerminal = "terminal"
+	// ReconcileStaleRefused: stale subject confirmed not re-executable
+	// (provider absent + quiescence + stale generation, or recovery
+	// budget exhausted while stale). Terminal without execution.
+	ReconcileStaleRefused = "stale-refused"
+	// ReconcileRecoveryExhausted: recovery backstop hit — too many
+	// recorded evaluations without resolution. Terminal failed with
+	// history instead of churning forever.
+	ReconcileRecoveryExhausted = "recovery-exhausted"
 	// ReconcileRefused: evidence evaluated to refusal (no authorization).
 	ReconcileRefused = "refused"
 	// ReconcileAuthorizedRetry: evidence authorizes one re-execution;

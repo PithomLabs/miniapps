@@ -56,6 +56,25 @@ func adoptOrDefer(ctx context.Context, d *Deps, tenant, subjectType, subjectID s
 	return false, 0, nil, nil
 }
 
+// preExecutionFence enforces adopted-before-check stand-down: when the
+// caller's claim generation no longer matches the live key, another
+// worker adopted the claim away and owns progress — the caller must
+// not enter the provider. Returns proceed=false with nil error on
+// fencing; key-lookup failures are real errors (retry). Adoption
+// racing a PASSED check is closed by the record-time fence (no
+// commit) plus provider-side idempotency (no double-apply) plus
+// reconciliation (one true outcome) — see the ADR-0001 remediation
+// amendment. Both execute and notify call this before provider entry.
+func preExecutionFence(ctx context.Context, claims idempotency.Store, key idempotency.Key, generation int64) (bool, error) {
+	if err := idempotency.NewFence(claims, key, generation).Check(ctx); err != nil {
+		if errors.Is(err, idempotency.ErrFenced) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
 // enqueueReconcile schedules one reconcile job for a subject.
 func enqueueReconcile(ctx context.Context, d *Deps, tenant, subjectType, subjectID string) error {
 	rec := &jobs.ReconcileArgs{

@@ -55,6 +55,9 @@ func (w *NotifyWorker) Work(ctx context.Context, job *riverqueue.Job[jobs.Notify
 	if !proceed {
 		return nil
 	}
+	if proceed, err := preExecutionFence(ctx, d.Claims, key, generation); err != nil || !proceed {
+		return err
+	}
 	outcome, err := d.Sender.Send(ctx, tenant, n)
 	if err != nil {
 		_ = d.Store.SetNotificationOutcome(ctx, tenant, notifID, "queued", "")
