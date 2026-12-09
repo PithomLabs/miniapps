@@ -1,0 +1,73 @@
+=== cmd: task test:lifecycle
+=== base: 7f9e8a1 distance/p4-core-durability (uncommitted P4 work)
+=== date: 2026-12-09T06:15:49Z
+task: [test:lifecycle] ./scripts/runtime/test-db.sh . DISTANCE_TEST_DATABASE_URL -run 'TestLifecycle' -v
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/adapters	1.016s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/core/auth	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/authorize	1.014s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/budgets	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/callbacks	1.014s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/intake	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/jobs	1.014s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/core/migrations	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/reconcile	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/runtime/v1	1.013s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/worker	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db	1.015s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/db/cmd/dbctl	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/machine	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/projector	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes	1.013s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/calendar	1.013s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/model	1.014s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/slack	1.013s [no tests to run]
+=== RUN   TestLifecycleKillRestart
+    lifecycle_test.go:101: killed agent reaped clean
+--- PASS: TestLifecycleKillRestart (1.16s)
+=== RUN   TestLifecycleSupervisorStopsClean
+--- PASS: TestLifecycleSupervisorStopsClean (0.75s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/local	2.936s
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/scripts	1.013s [no tests to run]
+=== exit: 0

@@ -30,6 +30,14 @@
 | D-P3-06 | Deterministic seed evolution | done | plans/evidence/d-p3-06/seed-proof.json |
 | D-P3-07 | Transactional integrity + concurrency proofs | done | plans/evidence/d-p3-07/txproof-proof.json |
 | D-P3-08 | P3 acceptance gate | done | plans/evidence/d-p3-08/acceptance-proof.json |
+| D-P4-01 | Architecture and transaction-boundary proof | done | plans/evidence/d-p4-01/boundary-proof.json |
+| D-P4-02 | Transactional inbound acceptance and outbox | done | plans/evidence/d-p4-02/intake-proof.json |
+| D-P4-03 | Durable worker and dispatch lifecycle | done | plans/evidence/d-p4-03/worker-proof.json |
+| D-P4-04 | Idempotent callbacks and reconciliation | done | plans/evidence/d-p4-04/callbacks-proof.json |
+| D-P4-05 | Atomic effect authorization and generation fencing | done | plans/evidence/d-p4-05/fencing-proof.json |
+| D-P4-06 | Race-safe budget enforcement | done | plans/evidence/d-p4-06/budgets-proof.json |
+| D-P4-07 | Booking and generic webhook effect adapters | done | plans/evidence/d-p4-07/adapters-proof.json |
+| D-P4-08 | Failure, replay, concurrency, and acceptance suite | done | plans/evidence/d-p4-08/acceptance-proof.json |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
 P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only

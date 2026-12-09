@@ -6,7 +6,8 @@ import (
 )
 
 // AgentRun is the run lifecycle row (A-12). Status vocabulary is owned
-// by later phases; P3 stores it opaquely.
+// by P4 (Run* constants in core.go); LeaseUntil/Deadline are P4
+// sweepable lease columns (nil = none).
 type AgentRun struct {
 	ID                string
 	TenantID          string
@@ -16,6 +17,8 @@ type AgentRun struct {
 	BudgetSnapshot    []byte
 	Usage             []byte
 	StopReason        string
+	LeaseUntil        *time.Time
+	Deadline          *time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -91,11 +94,11 @@ func (s *Store) GetAgentRun(ctx context.Context, tenantID, id string) (*AgentRun
 	r := &AgentRun{}
 	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id,
 		generation_at_start, status, budget_snapshot, usage, stop_reason,
-		created_at, updated_at FROM agent_runs
+		lease_until, deadline, created_at, updated_at FROM agent_runs
 		WHERE id = $1 AND tenant_id = $2`, id, tenantID).Scan(
 		&r.ID, &r.TenantID, &r.ConversationID, &r.GenerationAtStart,
 		&r.Status, &r.BudgetSnapshot, &r.Usage, &r.StopReason,
-		&r.CreatedAt, &r.UpdatedAt)
+		&r.LeaseUntil, &r.Deadline, &r.CreatedAt, &r.UpdatedAt)
 	if err != nil {
 		return nil, notFound(err)
 	}

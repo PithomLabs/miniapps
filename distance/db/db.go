@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	kernelpg "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
 	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 	"github.com/PithomLabs/miniapps/distance/core/migrations"
 	"github.com/golang-migrate/migrate/v4"
@@ -23,8 +24,9 @@ var migrationFS = migrations.FS
 const migrationsDir = "."
 
 // Migrate applies pending SQL migrations (idempotent, concurrency-safe
-// via migrate's advisory locking) then River tables to latest. Safe to
-// run on every boot. Returns the applied SQL version.
+// via migrate's advisory locking), then River tables, then Kernel K1-K8
+// tables to latest. Safe to run on every boot. Returns the applied SQL
+// version.
 func Migrate(ctx context.Context, dsn string) (uint, error) {
 	src, err := iofs.New(migrationFS, migrationsDir)
 	if err != nil {
@@ -49,6 +51,14 @@ func Migrate(ctx context.Context, dsn string) (uint, error) {
 	defer pool.Close()
 	if _, err := t1river.MigrateUp(ctx, pool); err != nil {
 		return 0, fmt.Errorf("db: river: %w", err)
+	}
+	kernel, err := kernelpg.Open(ctx, dsn)
+	if err != nil {
+		return 0, fmt.Errorf("db: kernel open: %w", err)
+	}
+	defer kernel.Close()
+	if err := kernel.Migrate(ctx); err != nil {
+		return 0, fmt.Errorf("db: kernel migrate: %w", err)
 	}
 	return ver, nil
 }

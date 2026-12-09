@@ -31,8 +31,12 @@ type Effect struct {
 	Generation     int
 	Status         string
 	OutcomeRef     string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// Subject names the domain row the effect acts on (P4 D-P4-07;
+	// e.g. booking/<id>); empty means none. Attached post-create.
+	SubjectType string
+	SubjectID   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // CreateEffect proposes an effect on a same-tenant conversation. A
@@ -85,11 +89,13 @@ func (s *Store) RefusePendingEffects(ctx context.Context, tenantID, conversation
 func (s *Store) GetEffectByKey(ctx context.Context, tenantID, idempotencyKey string) (*Effect, error) {
 	e := &Effect{}
 	err := s.db.QueryRow(ctx, `SELECT id, tenant_id, conversation_id, kind,
-		idempotency_key, generation, status, outcome_ref, created_at, updated_at
+		idempotency_key, generation, status, outcome_ref, subject_type,
+		subject_id, created_at, updated_at
 		FROM effects WHERE idempotency_key = $1 AND tenant_id = $2`,
 		idempotencyKey, tenantID).Scan(
 		&e.ID, &e.TenantID, &e.ConversationID, &e.Kind, &e.IdempotencyKey,
-		&e.Generation, &e.Status, &e.OutcomeRef, &e.CreatedAt, &e.UpdatedAt)
+		&e.Generation, &e.Status, &e.OutcomeRef, &e.SubjectType,
+		&e.SubjectID, &e.CreatedAt, &e.UpdatedAt)
 	if err != nil {
 		return nil, notFound(err)
 	}
