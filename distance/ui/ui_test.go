@@ -1,0 +1,414 @@
+package ui
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+)
+
+// stubCore is a scripted uiapi wire double (test-only): captures
+// sends, serves canned reads, streams canned SSE frames.
+type stubCore struct {
+	t *testing.T
+
+	currentID string
+	conv      map[string]any
+	sends     []map[string]any
+	frames    []string // raw SSE frame bodies (without trailing blank)
+	lastIDs   []string // forwarded resume cursors, per events call
+	pingOK    bool
+}
+
+func (s *stubCore) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if !s.pingOK {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("GET /v1/ui/conversation", func(w http.ResponseWriter, r *http.Request) {
+		s.checkAuth(w, r)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"conversation_id": s.currentID, "state": "active_agent", "generation": 0})
+	})
+	mux.HandleFunc("GET /v1/ui/conversations/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.checkAuth(w, r)
+		_ = json.NewEncoder(w).Encode(s.conv)
+	})
+	mux.HandleFunc("POST /v1/ui/messages", func(w http.ResponseWriter, r *http.Request) {
+		s.checkAuth(w, r)
+		var m map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&m); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		s.sends = append(s.sends, m)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"conversation_id": "cv_stub", "message_id": "ms_stub",
+			"run_id": "rn_stub", "is_new": true, "dispatched": true})
+	})
+	mux.HandleFunc("GET /v1/ui/conversations/{id}/events", func(w http.ResponseWriter, r *http.Request) {
+		s.checkAuth(w, r)
+		last := r.Header.Get("Last-Event-ID")
+		if last == "" {
+			last = r.URL.Query().Get("cursor")
+		}
+		s.lastIDs = append(s.lastIDs, last)
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, f := range s.frames {
+			_, _ = fmt.Fprintf(w, "%s\n\n", f)
+		}
+	})
+	return mux
+}
+
+func (s *stubCore) checkAuth(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer test-service-token-32bytes!!" {
+		w.WriteHeader(http.StatusUnauthorized)
+	}
+}
+
+var testSecret = []byte("test-session-secret-32bytes!!!!!")
+
+func testUI(t *testing.T, stub *stubCore) (*Server, *httptest.Server) {
+	t.Helper()
+	core := httptest.NewServer(stub.handler())
+	t.Cleanup(core.Close)
+	srv, err := New(Config{
+		CoreBase: core.URL, ServiceToken: "test-service-token-32bytes!!",
+		SessionSecret: testSecret,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := httptest.NewServer(srv.Routes())
+	t.Cleanup(front.Close)
+	return srv, front
+}
+
+// visit fetches / and returns did + csrf cookies.
+func visit(t *testing.T, front string) (*http.Cookie, *http.Cookie) {
+	t.Helper()
+	resp, err := http.Get(front + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	var did, csrf *http.Cookie
+	for _, c := range resp.Cookies() {
+		switch c.Name {
+		case "did":
+			did = c
+		case "csrf":
+			csrf = c
+		}
+	}
+	if did == nil || csrf == nil {
+		t.Fatalf("mint missing: %+v", resp.Cookies())
+	}
+	return did, csrf
+}
+
+// TestUISession proves first visits mint session + CSRF cookies
+// and revisit with a valid session mints nothing new.
+func TestUISession(t *testing.T) {
+	stub := &stubCore{pingOK: true}
+	_, front := testUI(t, stub)
+	did, _ := visit(t, front.URL)
+	if did.HttpOnly != true {
+		t.Fatalf("session cookie must be HttpOnly")
+	}
+	req, _ := http.NewRequest("GET", front.URL+"/", nil)
+	req.AddCookie(did)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	for _, c := range resp.Cookies() {
+		if c.Name == "did" {
+			t.Fatalf("valid session re-minted")
+		}
+	}
+	// Forged sessions re-mint (fail-closed, never honored).
+	req2, _ := http.NewRequest("POST", front.URL+"/send",
+		strings.NewReader(`{"body":"x"}`))
+	req2.AddCookie(&http.Cookie{Name: "did", Value: "forged.payload.sig"})
+	req2.Header.Set("X-CSRF-Token", "x")
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("forged session: %d (want 401)", resp2.StatusCode)
+	}
+}
+
+// TestUICSRF proves mutations need session + matching double-
+// submit token, and that sends relay with a server-minted unique
+// client_ref (never browser-minted).
+func TestUICSRF(t *testing.T) {
+	stub := &stubCore{pingOK: true}
+	_, front := testUI(t, stub)
+	did, csrf := visit(t, front.URL)
+
+	send := func(d *http.Cookie, tok string, body string) int {
+		req, _ := http.NewRequest("POST", front.URL+"/send", strings.NewReader(body))
+		if d != nil {
+			req.AddCookie(d)
+		}
+		if tok != "" {
+			req.AddCookie(&http.Cookie{Name: "csrf", Value: csrf.Value})
+			req.Header.Set("X-CSRF-Token", tok)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return resp.StatusCode
+	}
+	if code := send(nil, "", `{"body":"x"}`); code != 401 {
+		t.Fatalf("no session: %d (want 401)", code)
+	}
+	if code := send(did, "", `{"body":"x"}`); code != 403 {
+		t.Fatalf("no csrf: %d (want 403)", code)
+	}
+	if code := send(did, "wrong", `{"body":"x"}`); code != 403 {
+		t.Fatalf("mismatch csrf: %d (want 403)", code)
+	}
+	if code := send(did, csrf.Value, `{"body":"hello"}`); code != 200 {
+		t.Fatalf("valid send: %d (want 200)", code)
+	}
+	if code := send(did, csrf.Value, `{"body":"again"}`); code != 200 {
+		t.Fatalf("second send: %d (want 200)", code)
+	}
+	if len(stub.sends) != 2 {
+		t.Fatalf("relayed sends: %d (want 2)", len(stub.sends))
+	}
+	r1, _ := stub.sends[0]["client_ref"].(string)
+	r2, _ := stub.sends[1]["client_ref"].(string)
+	if r1 == "" || r2 == "" || r1 == r2 || !strings.HasPrefix(r1, "web_") {
+		t.Fatalf("client refs: %q %q (want unique web_*)", r1, r2)
+	}
+	if stub.sends[0]["body"] != "hello" {
+		t.Fatalf("relayed body: %+v", stub.sends[0])
+	}
+}
+
+// TestUIEscaping proves message bodies render HTML-escaped (a
+// stored XSS body must not execute).
+func TestUIEscaping(t *testing.T) {
+	stub := &stubCore{pingOK: true, currentID: "cv_x", conv: map[string]any{
+		"conversation": map[string]any{"id": "cv_x", "state": "active_agent", "generation": 0},
+		"messages": []any{map[string]any{
+			"id": "ms_1", "direction": "in", "body": `<script>alert(1)</script>`,
+			"sent_at": "2026-01-01T00:00:00Z", "created_at": "2026-01-01T00:00:00Z",
+		}},
+		"runs": []any{},
+	}}
+	_, front := testUI(t, stub)
+	resp, err := http.Get(front.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	html := string(raw)
+	if strings.Contains(html, "<script>alert(1)</script>") {
+		t.Fatalf("raw script tag rendered")
+	}
+	if !strings.Contains(html, "&lt;script&gt;") {
+		t.Fatalf("escaped body missing")
+	}
+}
+
+// TestUIPage proves the page renders conversation state, messages,
+// runs, and the resume cursor for the event stream.
+func TestUIPage(t *testing.T) {
+	stub := &stubCore{pingOK: true, currentID: "cv_p", conv: map[string]any{
+		"conversation": map[string]any{"id": "cv_p", "state": "active_agent", "generation": 1},
+		"messages": []any{map[string]any{
+			"id": "ms_1", "direction": "in", "body": "hi",
+			"sent_at": "2026-01-01T00:00:00Z", "created_at": "2026-01-01T00:00:01Z",
+		}, map[string]any{
+			"id": "ms_2", "direction": "out", "body": "hello back",
+			"proposal_ref": "pr_x",
+			"sent_at":      "2026-01-01T00:00:02Z", "created_at": "2026-01-01T00:00:03Z",
+		}},
+		"runs": []any{map[string]any{
+			"id": "rn_1", "status": "succeeded", "reason": "",
+			"updated_at": "2026-01-01T00:00:04Z",
+		}},
+	}}
+	_, front := testUI(t, stub)
+	resp, err := http.Get(front.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	html := string(raw)
+	for _, want := range []string{"cv_p", "hi", "hello back", "(pending proposal)", "rn_1", "succeeded", "API v3 demonstrations"} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("page missing %q", want)
+		}
+	}
+	if !strings.Contains(html, "m=2026-01-01T00:00:03Z|ms_2;r=2026-01-01T00:00:04Z|rn_1") {
+		t.Fatalf("resume cursor missing/wrong")
+	}
+	// Empty state: no conversation yet → page renders, no rows.
+	stub2 := &stubCore{pingOK: true, conv: map[string]any{
+		"conversation": map[string]any{"id": "", "state": "", "generation": 0},
+		"messages":     []any{}, "runs": []any{},
+	}}
+	_, front2 := testUI(t, stub2)
+	resp2, err := http.Get(front2.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != 200 {
+		t.Fatalf("empty page: %d", resp2.StatusCode)
+	}
+}
+
+// TestUISSERelay proves the relay forwards Core frames untouched
+// and forwards the resume cursor (header preferred, ?cursor= else).
+func TestUISSERelay(t *testing.T) {
+	stub := &stubCore{pingOK: true, frames: []string{
+		"id: c1\nevent: message\ndata: {\"id\":\"ms_9\",\"body\":\"streamed\"}",
+		"id: c2\nevent: run\ndata: {\"id\":\"rn_9\",\"status\":\"running\"}",
+	}}
+	_, front := testUI(t, stub)
+	did, _ := visit(t, front.URL)
+
+	get := func(lastID, query string) []string {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		url := front.URL + "/events?conv=cv_x" + query
+		req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+		req.AddCookie(did)
+		if lastID != "" {
+			req.Header.Set("Last-Event-ID", lastID)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+			t.Fatalf("content-type: %q", ct)
+		}
+		var lines []string
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			if l := sc.Text(); l != "" {
+				lines = append(lines, l)
+			}
+			if len(lines) == 6 {
+				break
+			}
+		}
+		return lines
+	}
+	lines := get("cursor-abc", "")
+	if len(lines) != 6 || !strings.Contains(strings.Join(lines, "\n"), "streamed") {
+		t.Fatalf("relayed frames: %q", lines)
+	}
+	if len(stub.lastIDs) != 1 || stub.lastIDs[0] != "cursor-abc" {
+		t.Fatalf("forwarded cursor: %q", stub.lastIDs)
+	}
+	get("", "&cursor=cursor-q")
+	if len(stub.lastIDs) != 2 || stub.lastIDs[1] != "cursor-q" {
+		t.Fatalf("query cursor: %q", stub.lastIDs)
+	}
+	// No session → 401 (never streams).
+	req, _ := http.NewRequest("GET", front.URL+"/events?conv=cv_x", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 401 {
+		t.Fatalf("no-session events: %d (want 401)", resp.StatusCode)
+	}
+}
+
+// TestUIReady proves readiness reflects Core reachability.
+func TestUIReady(t *testing.T) {
+	stub := &stubCore{pingOK: true}
+	_, front := testUI(t, stub)
+	if resp, err := http.Get(front.URL + "/readyz"); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("ready: %v", err)
+	} else {
+		resp.Body.Close()
+	}
+	stub.pingOK = false
+	if resp, err := http.Get(front.URL + "/readyz"); err != nil || resp.StatusCode != 503 {
+		t.Fatalf("unready: %v", err)
+	} else {
+		resp.Body.Close()
+	}
+}
+
+// TestUIDBFree pins the UI/Edge dependency boundary: production UI
+// code must not import database drivers, Core/Agent privates, the
+// stores, or Studio modules (HTTP + stdlib only). Test files stay
+// exempt (httptest + go tooling live there).
+func TestUIDBFree(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps",
+		"github.com/PithomLabs/miniapps/distance/ui").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	forbidden := []string{
+		"jackc/pgx", "database/sql",
+		"miniapps/distance/db", "miniapps/distance/core",
+		"miniapps/distance/agent", "miniapp-studio",
+	}
+	var bad []string
+	for _, line := range strings.Split(string(out), "\n") {
+		for _, f := range forbidden {
+			if strings.Contains(line, f) {
+				bad = append(bad, line)
+			}
+		}
+	}
+	if len(bad) > 0 {
+		t.Fatalf("forbidden UI deps:\n%s", strings.Join(bad, "\n"))
+	}
+}
+
+// TestUIContractPins ensures every DTO field the page renders
+// exists on the wire shape (page/template drift fails here, not
+// silently in production).
+func TestUIContractPins(t *testing.T) {
+	var m CoreMessage
+	raw := []byte(`{"id":"a","direction":"in","body":"b","sent_at":"s","status":"st","proposal_ref":"p","created_at":"c"}`)
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Status == nil || *m.Status != "st" || m.ProposalRef == nil {
+		t.Fatalf("message dto: %+v", m)
+	}
+	var buf bytes.Buffer
+	_ = json.NewEncoder(&buf).Encode(CoreAcceptance{ConversationID: "c"})
+	if !strings.Contains(buf.String(), "conversation_id") {
+		t.Fatalf("acceptance dto: %s", buf.String())
+	}
+}

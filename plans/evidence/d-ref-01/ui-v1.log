@@ -1,0 +1,35 @@
+=== cmd: WP1 UI shell + conversation path battery (ui hermetic; uiapi/seed/local on disposable PG18)
+=== via: go test ./distance/ui/ + test-db.sh legs (disposable Docker PG18, -race, reaped after)
+=== base: 077cc59 distance/ref-miniapp-poc (uncommitted WP1)
+=== date: 2026-12-09T23:51:06Z
+--- ui (hermetic):
+ok  	github.com/PithomLabs/miniapps/distance/ui	1.082s
+--- uiapi:
+ok  	github.com/PithomLabs/miniapps/distance/core/uiapi	3.596s
+--- seed demo:
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.526s
+ok  	github.com/PithomLabs/miniapps/distance/db/seed/knowledge	1.013s [no tests to run]
+--- local:
+ok  	github.com/PithomLabs/miniapps/distance/local	6.407s
+--- guards:
+role-guard: PASS
+dsn-guard: PASS
+=== exit: 0
+--- per-test detail (new WP1 tests, -v):
+--- PASS: TestUISession (0.01s)
+--- PASS: TestUICSRF (0.01s)
+--- PASS: TestUIEscaping (0.00s)
+--- PASS: TestUIPage (0.01s)
+--- PASS: TestUISSERelay (0.00s)
+--- PASS: TestUIReady (0.00s)
+--- PASS: TestUIDBFree (0.04s)
+--- PASS: TestUIContractPins (0.00s)
+--- PASS: TestUIAuth (0.55s)
+--- PASS: TestUIPostMessage (0.15s)
+--- PASS: TestUICurrent (0.13s)
+--- PASS: TestUIGetConversation (0.12s)
+--- PASS: TestUIEvents (1.65s)
+--- PASS: TestLifecycleAgentRoleE2E (1.74s)
+--- PASS: TestLifecycleKillRestart (0.95s)
+--- PASS: TestLifecycleSupervisorStopsClean (0.89s)
+--- PASS: TestLifecycleUIConversation (1.82s)

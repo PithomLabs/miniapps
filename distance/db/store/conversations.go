@@ -391,6 +391,36 @@ func (s *Store) ListMessages(ctx context.Context, tenantID, conversationID strin
 	return out, rows.Err()
 }
 
+// ListMessagesAfter reads messages newer than (afterCreated,
+// afterID) in (created_at, id) order for the UI event projection
+// (row comparison keeps the resume cursor exact; limit bounds one
+// SSE batch). Cross-tenant rows never match.
+func (s *Store) ListMessagesAfter(ctx context.Context, tenantID, conversationID string, afterCreated time.Time, afterID string, limit int) ([]Message, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, tenant_id, conversation_id,
+		direction, channel, COALESCE(thread_ref, ''), body, sent_at,
+		status, proposal_ref, created_at, updated_at FROM messages
+		WHERE conversation_id = $1 AND tenant_id = $2
+		AND (created_at, id) > ($3, $4)
+		ORDER BY created_at, id LIMIT $5`,
+		conversationID, tenantID, afterCreated, afterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Message
+	for rows.Next() {
+		var m Message
+		if err := rows.Scan(&m.ID, &m.TenantID, &m.ConversationID,
+			&m.Direction, &m.Channel, &m.ThreadRef, &m.Body, &m.SentAt,
+			&m.Status, &m.ProposalRef,
+			&m.CreatedAt, &m.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 // RecordEvent appends an interaction event (payload must be valid JSON).
 // Closed conversations refuse (ErrClosed); the machine's own markers
 // use RecordTransitionMark instead.

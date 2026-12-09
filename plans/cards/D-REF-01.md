@@ -4,11 +4,12 @@ ID: D-REF-01
 Phase: REF
 Title: UI shell + conversation path + SSE projection
 Owner: agent
-State: todo
+State: done
 Depends-On: D-REF-00
 Evidence:
   - plans/evidence/d-ref-01/ui-proof.json
-Labels: UNPROVEN
+  - plans/evidence/d-ref-01/ui-v1.log
+Labels: PASS
 
 ## Approach
 
@@ -21,9 +22,26 @@ session/tenant resolution, CSRF on mutations, output escaping.
 
 ## Acceptance
 
-1. [ ] Message round-trip through Core to scripted agent.
-2. [ ] Agent question + user reply + resume.
-3. [ ] SSE reconnect resumes from durable events.
-4. [ ] Restart loses no conversation state.
-5. [ ] No UI direct DB; no browser→Sprite (negative tests).
-6. [ ] Session isolation + CSRF + escaping battery green.
+1. [x] Message round-trip through Core to scripted agent.
+2. [x] Agent question + user reply + resume.
+3. [x] SSE reconnect resumes from durable events.
+4. [x] Restart loses no conversation state.
+5. [x] No UI direct DB; no browser→Sprite (negative tests).
+6. [x] Session isolation + CSRF + escaping battery green.
+
+## Decision log
+
+- uiapi wire carries no identity fields (tenant/project/contact
+  server constants); strict decode refuses smuggling.
+- SSE cursor is (created_at,id)+(updated_at,id); garbage cursors
+  restart from beginning (same-conv, authorized, tested).
+- Agent "questions" are respond proposals (frozen v1 unchanged);
+  the UI renders MsgOut proposals as agent messages.
+- Intake mints zero-cap ledgers (fail-closed); demo setup funds
+  the synthetic demo conv ledger via existing Ensure/Raise (no
+  new authority; production tenants unaffected).
+- Dispatch worker unwired in serve (pre-existing P4/P5 topology
+  gap): WP1 e2e flips pending→running explicitly; WP2 wires
+  dispatch + real Wake and removes the step.
+- UI role takes no DSN (serve rejects nothing — it never
+  resolves one; local.New refuses the UI role outright).

@@ -4,8 +4,6 @@ import (
 	"fmt"
 
 	"github.com/PithomLabs/miniapps/distance/core/agentapi"
-	riverqueue "github.com/riverqueue/river"
-	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
 
 // MountAgentAPI mounts the Role 2b agent service on a Core-role
@@ -15,10 +13,10 @@ import (
 // bytes and they never reach logs).
 //
 // The River client is insert-only here (proposal job enqueue; no
-// workers run in this process — the same empty-config
-// construction as the seeder). Availability is the deterministic
-// empty fixture: local/dev owns no provider inventory (the live
-// seam arrives with provider-backed Core, out of P5 scope).
+// workers run in this process — see coreDeps). Availability is the
+// deterministic empty fixture: local/dev owns no provider
+// inventory (the live seam arrives with provider-backed Core,
+// out of P5 scope).
 func (s *Server) MountAgentAPI(bootstrap []byte) error {
 	if s.Role != RoleCore {
 		return fmt.Errorf("local: agent API mounts on core only (role %q)", s.Role)
@@ -26,7 +24,7 @@ func (s *Server) MountAgentAPI(bootstrap []byte) error {
 	if s.agentAPI != nil {
 		return fmt.Errorf("local: agent API already mounted")
 	}
-	client, err := riverqueue.NewClient(riverpgxv5.New(s.Pool), &riverqueue.Config{})
+	client, _, _, err := coreDeps(s.Pool)
 	if err != nil {
 		return err
 	}
