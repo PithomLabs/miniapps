@@ -134,3 +134,10 @@ Studio creates and governs the software. Core owns business authority. The agent
 The ultimate goal is not merely to build a chatbot. It is to demonstrate that Miniapp Studio can produce, govern, and deploy an AI agent alongside a deterministic business system, with durable effects and human control.
 
 **My recommendation:** reconcile the progress records, then move to a P4 GO decision. P4 is the right next phase, but remains unauthorized until you explicitly approve it. [SUPERSEDED 2026-12-09: P4 was authorized, implemented, and is in PR #6 awaiting review and merge.]
+
+## P5 authorization record (2026-12-09, append-only)
+
+- P4 merged through PR #6 (merge commit `980a959`); cards D-P4-01..08 accepted.
+- P5 (Role 2a agent runtime) is the current authorized phase on branch `distance/p5-agent-runtime`; cards D-P5-01..08.
+- P6–P13 remain unauthorized. API v3/AP1 is the platform direction with honest per-surface mapping; the carried AP1-B1 Gate 1 booking-state gap stands (no v3 booking persistence/readback).
+- G3b live Connector facts remain an owner-controlled prerequisite (live legs OWNER ACTION).

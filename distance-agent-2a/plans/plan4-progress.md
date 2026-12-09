@@ -75,3 +75,5 @@ Current phase row amendments (the table above keeps its P0-era text):
 | P2 | SUPERSEDED: merged via PR #4 | commit `1a07ab0`, merge `76920c2c` |
 | P3 | SUPERSEDED: accepted + merged via PR #4, addendum via PR #5 | report + addendum in `distance-agent-2a/plans/studio-integration-p3-report.md` |
 | P4 | ACTIVE (owner GO 2026-12-09) | branch `distance/p4-core-durability`; cards D-P4-01..08 |
+| P4 | SUPERSEDED: merged via PR #6 | merge `980a959`; report + remediation + booking-fencing evidence in `plans/evidence/d-p4-08/` |
+| P5 | ACTIVE (owner GO 2026-12-09, prompt5) | branch `distance/p5-agent-runtime`; cards D-P5-01..08; P6–P13 unauthorized |

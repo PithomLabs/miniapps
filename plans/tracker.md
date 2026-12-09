@@ -38,6 +38,14 @@
 | D-P4-06 | Race-safe budget enforcement | done | plans/evidence/d-p4-06/budgets-proof.json |
 | D-P4-07 | Booking and generic webhook effect adapters | done | plans/evidence/d-p4-07/adapters-proof.json |
 | D-P4-08 | Failure, replay, concurrency, and acceptance suite | done | plans/evidence/d-p4-08/acceptance-proof.json |
+| D-P5-01 | Architecture, cards, ownership, guards | done | plans/evidence/d-p5-01/arch-proof.json |
+| D-P5-02 | Core agent-service API (Role 2b) | todo | — |
+| D-P5-03 | Model adapter + fake | todo | — |
+| D-P5-04 | Pinned knowledge loads | todo | — |
+| D-P5-05 | Six tools + boundary | todo | — |
+| D-P5-06 | Turn loop + statelessness + lifecycle | todo | — |
+| D-P5-07 | Budgets/usage + eval + adversarial | todo | — |
+| D-P5-08 | Acceptance gate + report + PR | todo | — |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
 P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only
