@@ -13,6 +13,24 @@
 | D-P1-09 | Specbuild guard relocation (Studio-side) | done | plans/evidence/d-p1-09/guard-proof.json |
 | D-P1-10 | Old Studio example content removal | done | plans/evidence/d-p1-10/removal-proof.json |
 | D-P1-11 | Golden SDK mirror verification (D2 confirmation) | done | plans/evidence/d-p1-11/mirror-proof.json |
+| D-P2-01 | Local PG18 lifecycle | done | plans/evidence/d-p2-01/db-proof.json |
+| D-P2-02 | Migration tree + runner | done | plans/evidence/d-p2-02/migrate-proof.json |
+| D-P2-03 | Local secrets store | done | plans/evidence/d-p2-03/secrets-proof.json |
+| D-P2-04 | Synthetic seed | done | plans/evidence/d-p2-04/seed-proof.json |
+| D-P2-05 | Fake adapters | done | plans/evidence/d-p2-05/fakes-proof.json |
+| D-P2-06 | Setup/doctor tasks | done | plans/evidence/d-p2-06/setup-proof.json |
+| D-P2-07 | Local lifecycle | done | plans/evidence/d-p2-07/lifecycle-proof.json |
+| D-P2-08 | Zero-credential gate proof | done | plans/evidence/d-p2-08/gate-proof.json |
+| D-P2-09 | Test harness robustness (fail-loud skips) | done | plans/evidence/d-p2-09/harness-proof.json |
+| D-P3-01 | Domain migrations under distance/core/migrations | done | plans/evidence/d-p3-01/migrate-proof.json |
+| D-P3-02 | Core data model + tenant-enforcing stores | done | plans/evidence/d-p3-02/store-proof.json |
+| D-P3-03 | Conversation state machine | done | plans/evidence/d-p3-03/machine-proof.json |
+| D-P3-04 | distance-agent-runtime/v1 contract + versioning | done | plans/evidence/d-p3-04/contract-proof.json |
+| D-P3-05 | Item projection contract (read-model only) | done | plans/evidence/d-p3-05/projection-proof.json |
+| D-P3-06 | Deterministic seed evolution | done | plans/evidence/d-p3-06/seed-proof.json |
+| D-P3-07 | Transactional integrity + concurrency proofs | done | plans/evidence/d-p3-07/txproof-proof.json |
+| D-P3-08 | P3 acceptance gate | done | plans/evidence/d-p3-08/acceptance-proof.json |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
-P2 cards file next (A-18 prep precedent).
+P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only
+after the P1-later acceptance gate passes.

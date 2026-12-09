@@ -1,0 +1,39 @@
+# Distance local-dev surface (A-20; D-P2-01 owns up/down/status,
+# D-P2-07 owns serve/reset).
+version: "3"
+
+tasks:
+  serve:
+    desc: Run all three slice servers in foreground (Ctrl-C stops all; exec keeps signals direct)
+    cmds:
+      - mkdir -p /tmp/distance-serve && go build -o /tmp/distance-serve/serve ./distance/local/cmd/serve && exec /tmp/distance-serve/serve --all
+
+  reset:
+    desc: 'DANGER (scoped): drop dev DB + state and rebuild (requires -- --yes)'
+    cmds:
+      - ./scripts/dev/reset.sh {{.CLI_ARGS}}
+
+  setup:
+    desc: One guided path to a working local stack (idempotent)
+    cmds:
+      - ./scripts/dev/setup.sh
+
+  doctor:
+    desc: Read-only preflight with redaction (safe anytime)
+    cmds:
+      - ./scripts/dev/doctor.sh
+
+  up:
+    desc: Start the dev PG18 database (unique container, DSN to .dev/dsn)
+    cmds:
+      - ./scripts/dev/db.sh up
+
+  down:
+    desc: Stop the dev database recorded in .dev/ (refuses foreign records)
+    cmds:
+      - ./scripts/dev/db.sh down
+
+  status:
+    desc: Report dev database + DSN-file state (read-only)
+    cmds:
+      - ./scripts/dev/db.sh status

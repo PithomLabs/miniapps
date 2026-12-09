@@ -10,6 +10,10 @@ mom_n_pop_specbuild/
 mom_n_pop_specbuild/go.mod
 Taskfile.mompop.yml
 scripts/runtime/test-db.sh
+distance/
+Taskfile.dev.yml
+Taskfile.db.yml
+scripts/dev/
 distance-agent-2a/README.md
 distance-agent-2a/plans/
 distance-agent-2b-ui/README.md

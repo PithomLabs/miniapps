@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Ported from PithomLabs/miniapp-studio@08ccb9c scripts/runtime/test-db.sh
 # (P1-later D-P1-06/08; behavior identical, ROOT now miniapps repo)
-# test-db.sh <module-dir> <dsn-env> — full `go test -race` for one Go
-# module against disposable Docker PG18. Spins an isolated container
-# on a random
+# test-db.sh <module-dir> <dsn-env> [go-test-args...] — full `go test -race`
+# for one Go module against disposable Docker PG18 (extra args appended
+# verbatim, e.g. -run NAME). Spins an isolated container on a random
 # loopback port, waits for readiness, exports the DSN env var for the
 # child only, runs the suite, then reaps the container even on failure
 # (trap = best-effort; owner labels below are the guarantee — a SIGKILL'd
@@ -13,8 +13,9 @@
 set -uo pipefail
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 ROOT="$(CDPATH= cd -- "$HERE/../.." && pwd)"
-MODDIR="${1:?usage: test-db.sh <module-dir> <dsn-env>}"
-DSNENV="${2:?usage: test-db.sh <module-dir> <dsn-env>}"
+MODDIR="${1:?usage: test-db.sh <module-dir> <dsn-env> [go-test-args...]}"
+DSNENV="${2:?usage: test-db.sh <module-dir> <dsn-env> [go-test-args...]}"
+shift 2 || true
 # Lifecycle identity (contract §1): owner pid + /proc starttime
 # (field 22, paren-aware: strip through the LAST ") ") + boot
 # id. Unreadable facts degrade to "unknown" (keep-in-safe-mode).
@@ -56,4 +57,4 @@ export "$DSNENV"="postgres://postgres:$PW@127.0.0.1:$PORT/testdb?sslmode=disable
 # -p 1: test packages share the ONE disposable database by design
 # (single DSN contract; per-test TRUNCATE assumes no interleave),
 # so packages run serially. Deterministic ordering, no flakes.
-(cd "$ROOT/$MODDIR" && go test -p 1 ./... -race -count=1)
+(cd "$ROOT/$MODDIR" && go test -p 1 ./... -race -count=1 "$@")
