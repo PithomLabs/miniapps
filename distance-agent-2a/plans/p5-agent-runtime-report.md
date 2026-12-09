@@ -324,6 +324,13 @@ empty; v1 untouched):
 
 All four legs green on `50bd6b6` (disposable Docker PG18,
 `-race`). v1 diff `980a959..HEAD` still empty (verified at
-push). Full local gates + fresh per-commit validation below;
-PR CI verdict recorded by follow-up. Still unmerged; P6
-remains unauthorized.
+push). Full local gates green on `77d4b32` (build, unit,
+integration 30 ok, lifecycle, agent:eval, role/dsn/evidence/
+structure guards); fresh detached checkouts of `50bd6b6` +
+`77d4b32` build + 29 distance packages ok, zero FAIL. PR #7
+CI green on `77d4b32` (build/guard/unit/policy/evidence/
+GitGuardian; run 48416924485); `gh pr edit` refused by a
+stale projectCards GraphQL query (integration-side, same
+family as the earlier HTTP 403s) — description updated via
+REST PATCH instead. PR state: mergeable BLOCKED (awaiting
+human review). Still unmerged; P6 remains unauthorized.
