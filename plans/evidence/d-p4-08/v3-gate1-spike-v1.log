@@ -1,0 +1,27 @@
+=== Gate 1 spike transcript (pinned modules, disposable PG18 per test) ===
+=== date: 2026-12-09T09:46:20Z
+=== versions: sdk v0.1.3 runtime v0.1.4 kernel v0.1.4 t1 v0.1.4 root v0.1.4-0.20261208224822-08ccb9c88820 ===
+=== RUN   TestSpikeConcurrentDuplicate
+    spike_test.go:392: first attempt entered with 632a2767a598d63101e83ddedbd46c900ae329885369421b32074a5f3f25cd7b
+    spike_test.go:420: handler 0 response type <nil> value <nil> err=fx: held: fence held; redrive past lease expiry
+    spike_test.go:420: handler 1 response type map[string]interface {} value map[confirmed:true ref:prov-632a2767a598d63101e83ddedbd46c900ae329885369421b32074a5f3f25cd7b] err=<nil>
+    spike_test.go:451: provider calls=1 distinctEffectIDs=1 applied=map[632a2767a598d63101e83ddedbd46c900ae329885369421b32074a5f3f25cd7b:1]
+--- PASS: TestSpikeConcurrentDuplicate (9.83s)
+=== RUN   TestSpikeRevokeMidFlight
+    spike_test.go:474: started v1:ce4b48da253619cab9e76c656b7dc6a7c328873532c55874b33d027ace786000
+    spike_test.go:477: provider entered with fa510837d793df897b8db1e59cc1cf257b1ff28022bb02393a12750d89000229
+    spike_test.go:508: after restore: calls=2 distinctEffectIDs=1
+--- PASS: TestSpikeRevokeMidFlight (33.68s)
+=== RUN   TestSpikeReadbackProbes
+    spike_test.go:532: PROBE handler-memory: type=map[string]interface {} value=map[confirmed:true ref:prov-3081e3e17042df20aa2b7784e4d78ef0801f0027720c04766d2641a6631ad102] err=<nil>
+    spike_test.go:535: PROBE stepkey: v3step/a17f345ce06823eb stepID=a17f345ce06823eb...
+    spike_test.go:549: PROBE river states: [running]
+    spike_test.go:564: PROBE intake columns: [tenant_id operation logical_key fingerprint initiated_by callee_version created_at callee_def_fp input_shape]
+    spike_test.go:567: PROBE provider: calls=1 distinctEffectIDs=1
+--- PASS: TestSpikeReadbackProbes (2.71s)
+=== RUN   TestSpikeDeliveryGateDebitOnce
+    spike_test.go:635: racers=8 debited=1 spent=100 paid=true
+--- PASS: TestSpikeDeliveryGateDebitOnce (2.84s)
+PASS
+ok  	v3spike	49.072s
+=== exit: 0
