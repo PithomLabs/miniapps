@@ -19,12 +19,21 @@ import (
 	"github.com/PithomLabs/miniapps/distance/db/store"
 )
 
-// Webhook hardening (D-P4-07): allowlisted hosts, http(s) only, no
+// Webhook hardening (D-P4-07, R3): allowlisted hosts, HTTPS only, no
 // userinfo, no redirects (blocks allowlist bypass), mandatory TLS
 // verification against pinned roots, HMAC-signed envelopes, bounded
 // responses, strict timeouts, idempotency keys, classified retries.
 // Ambiguous outcomes (timeout after connect) return UNKNOWN — never
 // blind retry, never silent success.
+//
+// Receiver contract (R4, binding on live receivers): delivery
+// correctness depends on the RECEIVER deduplicating by the
+// X-Distance-Key header — same key redelivered MUST be acknowledged
+// without re-applying. Transmitting the header is not the proof;
+// genuine receiver-side dedup is (the fake endpoint implements it;
+// live providers must be vetted against it before P6 integration).
+// Post-fence-check adoption races are closed ONLY by this contract
+// plus reconciliation (see the ADR-0001 remediation amendment).
 const (
 	WebhookTimeout     = 10 * time.Second
 	WebhookMaxBody     = 1 << 20 // 1 MiB cap on request + response each
@@ -156,8 +165,11 @@ func (s *WebhookSender) allowURL(dest string) (*url.URL, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unparseable")
 	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return nil, fmt.Errorf("scheme %q not allowed", u.Scheme)
+	// R3: HTTPS only. TLS verification cannot protect a plaintext
+	// request, so the scheme gate — not the transport — enforces
+	// encryption. No test exception: the fake endpoint is TLS-only.
+	if u.Scheme != "https" {
+		return nil, fmt.Errorf("scheme %q not allowed (https only)", u.Scheme)
 	}
 	if u.User != nil {
 		return nil, fmt.Errorf("userinfo not allowed")

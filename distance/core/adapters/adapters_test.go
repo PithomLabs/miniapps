@@ -117,6 +117,59 @@ func fixtureConv(t *testing.T, s *store.Store) (tenant, conv string) {
 	return tenant, conv
 }
 
+// TestBookingConfirmCrashConverges is the crash-shape twin of the
+// HoldConfirm replay: the provider confirmed under our key but the
+// booking row was never updated (crash between provider-confirm and
+// row write). Re-execution must converge via the Hold-first state
+// check — never blind re-Confirm (which the contract refuses).
+func TestBookingConfirmCrashConverges(t *testing.T) {
+	p := testPool(t)
+	s := store.New(p)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	tn, cv := fixtureConv(t, s)
+	slot := time.Now().UTC().Truncate(time.Second).Add(48 * time.Hour)
+	bk, err := s.CreateBooking(ctx, tn, mk(t, "bk"), cv, "room-"+mk(t, "r"),
+		slot, slot.Add(time.Hour), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := mk(t, "key")
+	ef, err := s.CreateEffect(ctx, tn, mk(t, "ef"), cv, "book", key, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AttachEffectSubject(ctx, tn, ef.ID, "booking", bk.ID); err != nil {
+		t.Fatal(err)
+	}
+	cal := &calendar.Fake{}
+	cal.Seed(bk.Resource, []time.Time{slot}, time.Hour)
+	// The lost attempt: hold + confirm reached the provider, then the
+	// worker died before touching the booking row.
+	if _, err := cal.Hold(bk.Resource, slot, bk.ConversationID, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cal.Confirm(bk.Resource, slot, bk.ConversationID, key); err != nil {
+		t.Fatal(err)
+	}
+	ex := &BookingExecutor{Store: s, Cal: calSeam{cal}}
+	ef, err = s.GetEffect(ctx, tn, ef.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := ex.Execute(ctx, tn, ef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Status != store.EffectDone {
+		t.Fatalf("crash replay: %+v (must converge, never mismatch-fail)", out)
+	}
+	got, err := s.GetBooking(ctx, tn, bk.ID)
+	if err != nil || got.Status != store.BookingConfirmed || got.ProviderRef == "" {
+		t.Fatalf("booking: %+v %v", got, err)
+	}
+}
+
 func TestBookingHoldConfirm(t *testing.T) {
 	p := testPool(t)
 	s := store.New(p)
@@ -380,6 +433,78 @@ func TestWebhookTimeoutIsUnknown(t *testing.T) {
 	}
 	if out.Status != "unknown" {
 		t.Fatalf("timeout: %+v (must be unknown, never blind retry)", out)
+	}
+}
+
+// TestWebhookHTTPSOnly: unencrypted HTTP is refused even for an
+// allowlisted host (R3). TLS verification cannot protect a plaintext
+// request, so the scheme gate — not the transport — enforces it.
+func TestWebhookHTTPSOnly(t *testing.T) {
+	p := testPool(t)
+	s := store.New(p)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	sender := &WebhookSender{Store: s, AllowedHosts: []string{"127.0.0.1"},
+		SigningKey: []byte("k"), Timeout: time.Second}
+	tn := mk(t, "tn")
+	if _, err := s.CreateTenant(ctx, tn, "t"); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.CreateNotification(ctx, tn, mk(t, "nf"), "http://127.0.0.1:9/hook", "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := sender.Send(ctx, tn, n)
+	if err != nil {
+		t.Fatalf("http dest must fail closed, got transport error: %v", err)
+	}
+	if out.Status != "failed" || !strings.Contains(out.ProviderRef, "scheme") {
+		t.Fatalf("http dest: %+v (must refuse on scheme)", out)
+	}
+}
+
+// TestWebhookKeyDedup proves the receiver side of the webhook
+// idempotency contract (R4): same-key redelivery is acknowledged but
+// applied exactly once. Transmission of X-Distance-Key is not the
+// proof — genuine receiver dedup is.
+func TestWebhookKeyDedup(t *testing.T) {
+	p := testPool(t)
+	s := store.New(p)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	key := []byte("test-hmac-key-32-bytes-long!!!!")
+	fe := NewFakeEndpoint(t, key)
+	sender := &WebhookSender{Store: s, AllowedHosts: []string{"127.0.0.1"},
+		SigningKey: key, Roots: fe.Roots, Timeout: 5 * time.Second}
+	tn := mk(t, "tn")
+	if _, err := s.CreateTenant(ctx, tn, "t"); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.CreateNotification(ctx, tn, mk(t, "nf"), fe.TLSServer().URL+"/hook", "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		out, err := sender.Send(ctx, tn, n)
+		if err != nil || out.Status != "delivered" {
+			t.Fatalf("send %d: %+v %v", i, out, err)
+		}
+	}
+	got := fe.Deliveries()
+	if len(got) != 2 {
+		t.Fatalf("deliveries: %d (both must arrive)", len(got))
+	}
+	applied := 0
+	for _, d := range got {
+		if !d.Verified {
+			t.Fatal("delivery failed verification")
+		}
+		if !d.Duplicate {
+			applied++
+		}
+	}
+	if applied != 1 {
+		t.Fatalf("applied %d times (want exactly once)", applied)
 	}
 }
 

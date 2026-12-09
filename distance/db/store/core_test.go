@@ -213,3 +213,39 @@ func TestListConversationsByContact(t *testing.T) {
 		t.Fatalf("cross-tenant list: %v %v", empty, err)
 	}
 }
+
+func TestListStuckNotifications(t *testing.T) {
+	p := testPool(t)
+	s := New(p)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	tn, _, _, _ := chain(t, s)
+	stuck, err := s.CreateNotification(ctx, tn, mk(t, "nf"), "d", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := s.CreateNotification(ctx, tn, mk(t, "nf"), "d", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unk, err := s.CreateNotification(ctx, tn, mk(t, "nf"), "d", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetNotificationOutcome(ctx, tn, unk.ID, "unknown", "u0"); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().UTC().Add(-time.Hour)
+	if _, err := p.Exec(ctx, `UPDATE notifications SET updated_at = $1
+		WHERE id IN ($2, $3)`, old, stuck.ID, unk.ID); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := s.ListStuckNotifications(ctx, tn, time.Now().UTC().Add(-5*time.Minute), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || ids[0] != stuck.ID {
+		t.Fatalf("stuck: %v (want only the old queued row)", ids)
+	}
+	_ = fresh
+}

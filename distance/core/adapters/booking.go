@@ -61,7 +61,10 @@ func (e *BookingExecutor) Execute(ctx context.Context, tenant string, ef *store.
 		return fail(fmt.Sprintf("provider-hold-refused:%v", err))
 	}
 	// Already-confirmed under our key converges (replay after a crash
-	// between provider-confirm and row write must not mismatch-fail).
+	// between provider-confirm and row write must not mismatch-fail):
+	// Confirm is NOT idempotent per the calendar contract, so replays
+	// go Hold-first and skip Confirm when already confirmed — never
+	// blind re-Confirm.
 	if slot.State != StateConfirmed {
 		if _, err := e.Cal.Confirm(bk.Resource, bk.SlotStart, bk.ConversationID, ef.IdempotencyKey); err != nil {
 			_ = e.Cal.Cancel(bk.Resource, bk.SlotStart, ef.IdempotencyKey)

@@ -56,6 +56,30 @@ func TestHoldConfirmCancelCycle(t *testing.T) {
 	}
 }
 
+// TestConfirmAfterConfirmedRefuses pins the contract boundary the
+// booking executor works around: Confirm is NOT idempotent —
+// re-confirming an already-confirmed slot (even same args, same
+// key) refuses with ErrHoldMismatch. Same-key redelivery converges
+// only via the executor's Hold-first state check (see
+// TestBookingConfirmCrashConverges).
+func TestConfirmAfterConfirmedRefuses(t *testing.T) {
+	f := testFake()
+	if _, err := f.Hold("room-a", calBase, "c-1", "k-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Confirm("room-a", calBase, "c-1", "k-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Confirm("room-a", calBase, "c-1", "k-1"); !errors.Is(err, ErrHoldMismatch) {
+		t.Fatalf("want mismatch on re-confirm, got %v", err)
+	}
+	// The converged replay path still works: Hold returns confirmed.
+	s, err := f.Hold("room-a", calBase, "c-1", "k-1")
+	if err != nil || s.State != StateConfirmed {
+		t.Fatalf("re-hold confirmed: %+v %v", s, err)
+	}
+}
+
 func TestExpireSweep(t *testing.T) {
 	now := calBase
 	f := &Fake{Now: func() time.Time { return now }}
