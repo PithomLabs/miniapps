@@ -84,3 +84,4 @@ Current phase row amendments (the table above keeps its P0-era text):
 | P5 | D-P5-06 done 2026-12-09 | turn loop + lifecycle green (evidence `plans/evidence/d-p5-06/`); D-P5-07 next |
 | P5 | D-P5-07 done 2026-12-09 | budgets/eval/adversarial green (evidence `plans/evidence/d-p5-07/`); D-P5-08 next |
 | P5 | D-P5-08 done 2026-12-09 | acceptance + report + review-ready PR, STOP unmerged (evidence `plans/evidence/d-p5-08/`); P6 unauthorized |
+| P5 | PR #7 opened 2026-12-09 | https://github.com/PithomLabs/miniapps/pull/7 from `0eb9b41` onto `980a959`; merge pending owner approval |

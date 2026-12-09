@@ -148,3 +148,4 @@ The ultimate goal is not merely to build a chatbot. It is to demonstrate that Mi
 - D-P5-06 done 2026-12-09: turn loop + client + entrypoint + finish endpoint + SIGKILL drills (43 hermetic + 6 live legs, integration 29 ok); evidence in `plans/evidence/d-p5-06/`.
 - D-P5-07 done 2026-12-09: budgets/usage (cooperative stop, exact reporting, pause/resume) + 26-case eval corpus (pinned SHA, `agent:eval`) + frozen G3b request; evidence in `plans/evidence/d-p5-07/`.
 - D-P5-08 done 2026-12-09: acceptance (live end-to-end, per-commit fresh validation, report + §14 packet); PR opened, STOP unmerged; evidence in `plans/evidence/d-p5-08/`.
+- P5 PR #7 https://github.com/PithomLabs/miniapps/pull/7 opened from `0eb9b41` (base `980a959`); review requested, merge pending explicit owner approval; P6 unauthorized.

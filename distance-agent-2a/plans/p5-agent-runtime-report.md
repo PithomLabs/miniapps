@@ -2,7 +2,8 @@
 
 - Base: `main` @ `980a95918683dec109d044e509e40cbff614476b` (PR #6 merge, verified live at GO).
 - Branch: `distance/p5-agent-runtime` (7 work commits + D-P5-08 acceptance).
-- Review: PR PENDING (opened from the D-P5-08 SHA below; this report is in-PR).
+- Review: PR #7 https://github.com/PithomLabs/miniapps/pull/7 (opened from
+  `0eb9b41`; this report is in-PR).
 - Verdict: all 8 cards PASS; all gates green; STOP unmerged, no P6.
 
 P5 delivers the bounded Role 2a agent runtime: a DB-free agent
@@ -281,6 +282,6 @@ protection respected (no self-approve, no force-push, no
   (see `plans/evidence/d-p5-08/acceptance-proof.json`).
 - Live end-to-end: `TestLoopLiveEndToEnd` PASS on disposable
   PG18 (real loop → real API → real DB; EffectKey proven).
-- PR: PENDING (opened from the D-P5-08 SHA; URL recorded in
-  `plans/tracker.md` + the follow-up commit).
+- PR: #7 https://github.com/PithomLabs/miniapps/pull/7 (opened from
+  `0eb9b41`; URL recorded here + roadmap/progress by follow-up).
 - STOP: unmerged. P6 not started (no authorization).
