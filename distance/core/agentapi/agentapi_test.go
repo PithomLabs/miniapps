@@ -254,11 +254,43 @@ func TestDrainHappy(t *testing.T) {
 	if kn["digest"] != kb || kn["content"] == "" {
 		t.Fatalf("knowledge not served verified: %+v", cx["knowledge"])
 	}
+
 	// Second drain finds nothing (sole run claimed).
 	if code, _ := doPost(t, srv.Routes(), "/v1/drain", string(testBootstrap),
 		map[string]any{"tenant": tn}); code != 404 {
 		t.Fatalf("second drain: %d (want 404)", code)
 	}
+}
+
+func TestContextServesCheckpoint(t *testing.T) {
+	p := testPool(t)
+	srv, _ := testServer(t, p, time.Minute)
+	s := store.New(p)
+	h := srv.Routes()
+	tn, _, _, rn, tok := setupClaimed(t, s, p, h)
+	base := "/v1/t/" + tn + "/runs/" + rn
+	in := map[string]any{"slot": "s", "contact_ref": "c", "idempotency_key": "k"}
+	openTurn(t, h, base, tok, "ctx-key-1", map[string]any{"plan": "p"}, []map[string]any{{"tool": "book", "input": in}})
+	code, out := doGet(t, h, base+"/context", tok)
+	if code != 200 {
+		t.Fatalf("context: %d", code)
+	}
+	cv2, _ := out["conversation"].(map[string]any)
+	if cv2["project_id"] == "" || cv2["id"] == "" {
+		t.Fatalf("conversation: %+v", out["conversation"])
+	}
+	cp, _ := out["checkpoint"].([]any)
+	if len(cp) != 1 {
+		t.Fatalf("checkpoint: %+v", out["checkpoint"])
+	}
+	row, _ := cp[0].(map[string]any)
+	if row["attempt_key"] != "ctx-key-1" || row["tool_call_id"] == "" || row["tool"] != "book" {
+		t.Fatalf("row: %+v", row)
+	}
+	if row["input"] == "" || row["intent"] == "" || row["turn_seq"] != float64(1) {
+		t.Fatalf("row content: %+v", row)
+	}
+	_ = srv
 }
 
 func TestDrainAuth(t *testing.T) {
@@ -1111,6 +1143,98 @@ func TestProposeEscalate(t *testing.T) {
 	// to this API: the resubmit must REFUSE, not sneak through.
 	if code, _ := propose(t, h, base, tok, tc, env); code != 403 {
 		t.Fatalf("resubmit post-escalation: %d (want 403)", code)
+	}
+	_ = srv
+}
+
+func TestFinish(t *testing.T) {
+	p := testPool(t)
+	srv, _ := testServer(t, p, time.Minute)
+	s := store.New(p)
+	h := srv.Routes()
+	tn, _, _, rn, tok := setupClaimed(t, s, p, h)
+	base := "/v1/t/" + tn + "/runs/" + rn
+	// Done: applied, terminal, empty reason.
+	code, out := doPost(t, h, base+"/finish", tok, map[string]any{"outcome": "done", "reason": ""})
+	if code != 200 || out["applied"] != true || out["status"] != store.RunSucceeded || out["stop_reason"] != "" {
+		t.Fatalf("done: %d %+v", code, out)
+	}
+	ctx, cancel := ctxTest()
+	defer cancel()
+	got, err := s.GetAgentRun(ctx, tn, rn)
+	if err != nil || got.Status != store.RunSucceeded {
+		t.Fatalf("row: %+v %v", got, err)
+	}
+	// Repeat converges (first outcome wins, no overwrite).
+	code, out = doPost(t, h, base+"/finish", tok, map[string]any{"outcome": "stopped", "reason": "late"})
+	if code != 200 || out["applied"] != false || out["status"] != store.RunSucceeded || out["stop_reason"] != "" {
+		t.Fatalf("repeat: %d %+v", code, out)
+	}
+	// Terminal runs never re-drain.
+	expireClaim(t, p, rn)
+	if code, _ := doPost(t, h, "/v1/drain", string(testBootstrap), map[string]any{"tenant": tn}); code != 404 {
+		t.Fatalf("drain terminal: %d (want 404)", code)
+	}
+	_ = srv
+}
+
+func TestFinishStopped(t *testing.T) {
+	p := testPool(t)
+	srv, _ := testServer(t, p, time.Minute)
+	s := store.New(p)
+	h := srv.Routes()
+	tn, _, _, rn, tok := setupClaimed(t, s, p, h)
+	base := "/v1/t/" + tn + "/runs/" + rn
+	code, out := doPost(t, h, base+"/finish", tok, map[string]any{"outcome": "stopped", "reason": "max_turns"})
+	if code != 200 || out["applied"] != true || out["stop_reason"] != "max_turns" {
+		t.Fatalf("stopped: %d %+v", code, out)
+	}
+	// Contract hygiene: done+reason, stopped-reasonless, unknown
+	// outcome, and overlong reasons all refuse.
+	tn2, _, _, rn2, tok2 := setupClaimed(t, s, p, h)
+	base2 := "/v1/t/" + tn2 + "/runs/" + rn2
+	for name, body := range map[string]any{
+		"done+reason": map[string]any{"outcome": "done", "reason": "x"},
+		"no reason":   map[string]any{"outcome": "stopped", "reason": ""},
+		"unknown":     map[string]any{"outcome": "finished", "reason": "x"},
+		"empty":       map[string]any{},
+		"long":        map[string]any{"outcome": "stopped", "reason": strings.Repeat("x", 257)},
+	} {
+		if code, _ := doPost(t, h, base2+"/finish", tok2, body); code != 400 {
+			t.Fatalf("%s: %d (want 400)", name, code)
+		}
+	}
+	// Nothing recorded by the refused attempts.
+	ctx, cancel := ctxTest()
+	defer cancel()
+	got, err := s.GetAgentRun(ctx, tn2, rn2)
+	if err != nil || got.Status != store.RunRunning {
+		t.Fatalf("row moved: %+v %v", got, err)
+	}
+	_ = srv
+}
+
+func TestFinishFenced(t *testing.T) {
+	p := testPool(t)
+	srv, _ := testServer(t, p, time.Minute)
+	s := store.New(p)
+	h := srv.Routes()
+	tn, _, cv, rn, tok := setupClaimed(t, s, p, h)
+	base := "/v1/t/" + tn + "/runs/" + rn
+	ctx, cancel := ctxTest()
+	defer cancel()
+	// Takeover fences the finish (a stale agent cannot close
+	// another generation's run).
+	if _, err := p.Exec(ctx, `UPDATE conversations SET generation = 1, state = 'active_human'
+		WHERE id = $1 AND tenant_id = $2`, cv, tn); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := doPost(t, h, base+"/finish", tok, map[string]any{"outcome": "done"}); code != 403 {
+		t.Fatalf("takeover: %d (want 403)", code)
+	}
+	got, err := s.GetAgentRun(ctx, tn, rn)
+	if err != nil || got.Status != store.RunRunning {
+		t.Fatalf("fenced finish moved the row: %+v %v", got, err)
 	}
 	_ = srv
 }

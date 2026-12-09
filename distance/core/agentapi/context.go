@@ -34,6 +34,7 @@ type runDTO struct {
 
 type convoDTO struct {
 	ID         string `json:"id"`
+	ProjectID  string `json:"project_id"`
 	State      string `json:"state"`
 	Generation int    `json:"generation"`
 }
@@ -57,6 +58,7 @@ type checkpointDTO struct {
 	Tool       string `json:"tool"`
 	Input      string `json:"input"`
 	Intent     string `json:"intent"`
+	AttemptKey string `json:"attempt_key"`
 }
 
 type toolResultDTO struct {
@@ -133,7 +135,7 @@ func (s *Server) buildContext(ctx context.Context, st *store.Store, tenant, runI
 	dto := &contextDTO{
 		Run: runDTO{ID: rn.ID, Status: rn.Status, GenerationAtStart: rn.GenerationAtStart,
 			Usage: string(rn.Usage), StopReason: rn.StopReason},
-		Conversation: convoDTO{ID: conv.ID, State: conv.State, Generation: conv.Generation},
+		Conversation: convoDTO{ID: conv.ID, ProjectID: conv.ProjectID, State: conv.State, Generation: conv.Generation},
 		Knowledge:    kb,
 		Policy:       pol,
 	}
@@ -146,6 +148,7 @@ func (s *Server) buildContext(ctx context.Context, st *store.Store, tenant, runI
 		dto.Checkpoint = append(dto.Checkpoint, checkpointDTO{
 			TurnSeq: c.TurnSeq, ToolIdx: c.ToolIdx, ToolCallID: c.ToolCallID,
 			Tool: c.Tool, Input: string(c.Input), Intent: string(c.Intent),
+			AttemptKey: c.AttemptKey,
 		})
 	}
 	trs, err := st.ListRunToolCalls(ctx, tenant, runID)

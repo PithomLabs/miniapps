@@ -107,6 +107,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/t/{tenant}/runs/{id}/progress", s.handleProgress)
 	mux.HandleFunc("POST /v1/t/{tenant}/runs/{id}/heartbeat", s.handleHeartbeat)
 	mux.HandleFunc("POST /v1/t/{tenant}/runs/{id}/proposals", s.handleProposal)
+	mux.HandleFunc("POST /v1/t/{tenant}/runs/{id}/finish", s.handleFinish)
 	return mux
 }
 

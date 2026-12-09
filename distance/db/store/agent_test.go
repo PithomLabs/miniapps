@@ -248,10 +248,14 @@ func TestOpenTurnAssignsStableIDs(t *testing.T) {
 	if err := s.CheckToolContent(ctx, tn, rn, "tc_1_0", "book", []byte(`{"slot":"b"}`)); !errors.Is(err, ErrCheckpointConflict) {
 		t.Fatalf("mismatch: %v (want conflict)", err)
 	}
-	// Checkpoint recovery: both turns in order.
+	// Checkpoint recovery: both turns in order, attempt keys served
+	// (reclaim replay needs the recorded keys).
 	cp, err := s.GetCheckpoint(ctx, tn, rn)
 	if err != nil || len(cp) != 2 || cp[0].TurnSeq != 1 || cp[1].TurnSeq != 2 {
 		t.Fatalf("checkpoint: %+v %v", cp, err)
+	}
+	if cp[0].AttemptKey != "att-1" || cp[1].AttemptKey != "att-2" {
+		t.Fatalf("attempt keys: %q %q", cp[0].AttemptKey, cp[1].AttemptKey)
 	}
 }
 

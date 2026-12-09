@@ -57,12 +57,45 @@ type ToolCheckpoint struct {
 	InputHash  []byte
 	Input      []byte
 	Intent     []byte
+	AttemptKey string
 }
 
 // TurnCall is one proposed tool invocation inside a turn submission.
 type TurnCall struct {
 	Tool  string
 	Input []byte
+}
+
+// GetCheckpoint returns every recorded tool call of a run (attempt
+// key + intent + inputs, turn order) for reclaim resume: a
+// replacement agent replays open turns with their recorded keys.
+// Outcomes live in the P4 tool_calls table (converged by the
+// callbacks receiver); proposal references live on
+// effects/receipts/messages.
+func (s *Store) GetCheckpoint(ctx context.Context, tenantID, runID string) ([]ToolCheckpoint, error) {
+	rows, err := s.db.Query(ctx, `SELECT c.run_id, c.turn_seq, c.tool_idx,
+		c.tool_call_id, c.tenant_id, c.tool, c.input_hash, c.input, c.intent,
+		t.attempt_key
+		FROM turn_checkpoints c
+		JOIN agent_turns t ON t.run_id = c.run_id AND t.tenant_id = c.tenant_id
+			AND t.turn_seq = c.turn_seq
+		WHERE c.run_id = $1 AND c.tenant_id = $2
+		ORDER BY c.turn_seq, c.tool_idx`, runID, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ToolCheckpoint
+	for rows.Next() {
+		var c ToolCheckpoint
+		if err := rows.Scan(&c.RunID, &c.TurnSeq, &c.ToolIdx,
+			&c.ToolCallID, &c.TenantID, &c.Tool, &c.InputHash,
+			&c.Input, &c.Intent, &c.AttemptKey); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // AssignedCall is Core's stable identity for one submitted call.
@@ -242,33 +275,6 @@ func (s *Store) ListRunToolCalls(ctx context.Context, tenantID, runID string) ([
 			return nil, err
 		}
 		out = append(out, t)
-	}
-	return out, rows.Err()
-}
-
-// GetCheckpoint returns every recorded tool call of a run (intent +
-// inputs, turn order) for reclaim resume. Outcomes live in the P4
-// tool_calls table (converged by the callbacks receiver); proposal
-// references live on effects/receipts/messages.
-func (s *Store) GetCheckpoint(ctx context.Context, tenantID, runID string) ([]ToolCheckpoint, error) {
-	rows, err := s.db.Query(ctx, `SELECT run_id, turn_seq, tool_idx,
-		tool_call_id, tenant_id, tool, input_hash, input, intent
-		FROM turn_checkpoints
-		WHERE run_id = $1 AND tenant_id = $2
-		ORDER BY turn_seq, tool_idx`, runID, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ToolCheckpoint
-	for rows.Next() {
-		var c ToolCheckpoint
-		if err := rows.Scan(&c.RunID, &c.TurnSeq, &c.ToolIdx,
-			&c.ToolCallID, &c.TenantID, &c.Tool, &c.InputHash,
-			&c.Input, &c.Intent); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
 	}
 	return out, rows.Err()
 }

@@ -1,0 +1,9 @@
+=== cmd: full gates (D-P5-06 closure)
+=== base: 5f637e0 distance/p5-agent-runtime (uncommitted D-P5-06)
+=== date: 2026-12-09T14:35:18Z
+--- task test:build: PASS
+--- task test:unit: PASS
+--- role-guard.sh: PASS
+--- task test:integration: exit 0, 29 packages ok, no FAIL
+(lifecycle skipped: no worker/lifecycle code touched)
+=== exit: 0

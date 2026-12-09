@@ -215,6 +215,43 @@ func (s *Store) FindDrainableRun(ctx context.Context, tenantID string) (string, 
 	return runID, nil
 }
 
+// FinishRun transitions a running run to terminal (succeeded +
+// stop reason, "" for done). Call on a tx-bound store AFTER
+// verifyLocked (claim + generation + state proven in-tx).
+// Idempotent first-wins: an already-non-running run returns
+// applied=false with its recorded status/reason (a lost finish
+// response replays safely; a second outcome never overwrites the
+// first). The claim row is left to expire (one row per run ever —
+// reclaims update in place, so no sweep is needed; drain only
+// takes running runs, so terminal runs never re-drain).
+func (s *Store) FinishRun(ctx context.Context, tenantID, id, reason string) (applied bool, status, stopReason string, err error) {
+	var cur, curReason string
+	err = s.db.QueryRow(ctx, `SELECT status, stop_reason FROM agent_runs
+		WHERE id = $1 AND tenant_id = $2`, id, tenantID).Scan(&cur, &curReason)
+	if err != nil {
+		return false, "", "", notFound(err)
+	}
+	if cur != RunRunning {
+		return false, cur, curReason, nil
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE agent_runs SET status = $1,
+		stop_reason = $2, updated_at = $3
+		WHERE id = $4 AND tenant_id = $5 AND status = $6`,
+		RunSucceeded, reason, nowUTC(), id, tenantID, RunRunning)
+	if err != nil {
+		return false, "", "", err
+	}
+	if tag.RowsAffected() == 0 {
+		// Lost a race with a concurrent finish: read the winner.
+		if rerr := s.db.QueryRow(ctx, `SELECT status, stop_reason FROM agent_runs
+			WHERE id = $1 AND tenant_id = $2`, id, tenantID).Scan(&cur, &curReason); rerr != nil {
+			return false, "", "", notFound(rerr)
+		}
+		return false, cur, curReason, nil
+	}
+	return true, RunSucceeded, reason, nil
+}
+
 // GetClaim reads one claim (observability/tests; never returns the token).
 func (s *Store) GetClaim(ctx context.Context, tenantID, runID string) (*AgentClaim, error) {
 	c := &AgentClaim{}

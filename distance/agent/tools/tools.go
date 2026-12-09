@@ -167,7 +167,9 @@ func New(cfg Config) (*Runner, error) {
 	}
 	now := cfg.Now
 	if now == nil {
-		now = time.Now().UTC
+		// Fresh closure (NOT the time.Now().UTC method value,
+		// which binds one instant and freezes time).
+		now = func() time.Time { return time.Now().UTC() }
 	}
 	return &Runner{
 		bind: b, kb: cfg.KB, scripts: cfg.Transcripts,

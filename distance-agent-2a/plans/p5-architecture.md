@@ -65,6 +65,18 @@ Critical invariant: commit proposal → lost response → SIGKILL →
 replacement replays ⇒ original effect + receipt, exactly one
 booking + one provider execution.
 
+## Run completion (finish endpoint, D-P5-06)
+
+Nothing else marks runs terminal, so finished runs would re-drain
+forever: the agent closes each run via `POST .../finish`
+(done|stopped+reason → `succeeded` + `stop_reason`, reusing the P4
+status vocabulary — no migration, no new values). Fully fenced
+(locked verify); idempotent first-wins (lost responses replay
+safely). The loop finishes on done, non-cancel stops, and
+persistent errors (poison runs recorded, never redrain-looped);
+fencing, cancellation, and transient failures leave the run
+running so reclaim resumes/retries. Done ⟺ durably finished.
+
 ## Digest snapshot (migration 000017) + resolver
 
 Run creation snapshots policy + knowledge digests in-tx (minimal
