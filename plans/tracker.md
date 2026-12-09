@@ -22,6 +22,13 @@
 | D-P2-07 | Local lifecycle | done | plans/evidence/d-p2-07/lifecycle-proof.json |
 | D-P2-08 | Zero-credential gate proof | done | plans/evidence/d-p2-08/gate-proof.json |
 | D-P2-09 | Test harness robustness (fail-loud skips) | done | plans/evidence/d-p2-09/harness-proof.json |
+| D-P3-01 | Domain migrations under distance/core/migrations | done | plans/evidence/d-p3-01/migrate-proof.json |
+| D-P3-02 | Core data model + tenant-enforcing stores | done | plans/evidence/d-p3-02/store-proof.json |
+| D-P3-03 | Conversation state machine | done | plans/evidence/d-p3-03/machine-proof.json |
+| D-P3-04 | distance-agent-runtime/v1 contract + versioning | done | plans/evidence/d-p3-04/contract-proof.json |
+| D-P3-05 | Item projection contract (read-model only) | done | plans/evidence/d-p3-05/projection-proof.json |
+| D-P3-06 | Deterministic seed evolution | done | plans/evidence/d-p3-06/seed-proof.json |
+| D-P3-07 | Transactional integrity + concurrency proofs | done | plans/evidence/d-p3-07/txproof-proof.json |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
 P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only

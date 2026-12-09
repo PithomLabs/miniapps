@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"embed"
 	"fmt"
 	"io/fs"
 	"path"
@@ -10,16 +9,18 @@ import (
 	"strings"
 
 	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
+	"github.com/PithomLabs/miniapps/distance/core/migrations"
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//go:embed migrations/*.up.sql
-var migrationFS embed.FS
+// migrationFS is the Core-owned SQL set (D-P3-01): Core owns the files
+// under distance/core/migrations, this package owns the runner.
+var migrationFS = migrations.FS
 
-const migrationsDir = "migrations"
+const migrationsDir = "."
 
 // Migrate applies pending SQL migrations (idempotent, concurrency-safe
 // via migrate's advisory locking) then River tables to latest. Safe to

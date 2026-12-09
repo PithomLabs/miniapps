@@ -16,6 +16,7 @@ import (
 	"time"
 
 	distance_db "github.com/PithomLabs/miniapps/distance/db"
+	distance_seed "github.com/PithomLabs/miniapps/distance/db/seed"
 )
 
 func resolveDSN() (string, error) {
@@ -67,13 +68,13 @@ func main() {
 		return
 	}
 	if os.Args[1] == "seed" {
-		res, err := distance_db.Seed(ctx, dsn)
+		res, err := distance_seed.Seed(ctx, dsn)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "dbctl: seed:", err)
 			os.Exit(1)
 		}
-		fmt.Printf("host=%s seeded tenants=%d projects=%d users=%d jobs=%d\n",
-			hostOf(dsn), res.Tenants, res.Projects, res.Users, res.Jobs)
+		fmt.Printf("host=%s seeded v=%d tenants=%d projects=%d users=%d jobs=%d convs=%d\n",
+			hostOf(dsn), res.Version, res.Tenants, res.Projects, res.Users, res.Jobs, res.Conversations)
 		return
 	}
 	ver, err := distance_db.Migrate(ctx, dsn)

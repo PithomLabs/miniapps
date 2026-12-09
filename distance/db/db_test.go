@@ -82,7 +82,7 @@ func TestLatestAvailableFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != 2 {
-		t.Fatalf("latest=%d, want 2 (tenancy + users)", v)
+	if v != 12 {
+		t.Fatalf("latest=%d, want 12 (tenancy + users + P3 A-12 set + seed ledger)", v)
 	}
 }
