@@ -1,0 +1,36 @@
+package main
+
+import (
+	"github.com/PithomLabs/miniapp-studio/runtime/execa"
+	"github.com/PithomLabs/miniapp-studio/runtime/execb"
+	"github.com/PithomLabs/miniapp-studio/runtime/fx"
+	"github.com/PithomLabs/miniapp-studio/runtime/ingress"
+	"github.com/PithomLabs/miniapp-studio/sdk"
+)
+
+type In struct{ X string }
+
+type Out struct{ Y string }
+
+// Compile-touch every package the POC host needs (mom-n-pop/host
+// precedent): type references force module resolution + package
+// compilation, no behavior.
+var (
+	_ execa.Config
+	_ execa.Executor
+	_ execb.JobBinding[In]
+	_ fx.GrantStore
+	_ = execa.New
+	_ = execa.BindJob[In]
+	_ = execb.NewHost
+	_ = execb.NewWorker
+	_ = execb.BindJob[In]
+	_ = execb.BindCapability[In, Out]
+	_ = fx.NewDriver
+	_ = fx.NewConn
+	_ = ingress.HandleCommand[In, Out]
+	_ = ingress.HandleQuery[In, Out]
+	_ = sdk.New
+)
+
+func main() {}

@@ -46,6 +46,15 @@
 | D-P5-06 | Turn loop + statelessness + lifecycle | done | plans/evidence/d-p5-06/turn-proof.json |
 | D-P5-07 | Budgets/usage + eval + adversarial | done | plans/evidence/d-p5-07/eval-proof.json |
 | D-P5-08 | Acceptance gate + report + PR | done | plans/evidence/d-p5-08/acceptance-proof.json |
+| D-REF-00 | Preflight + pinned v3 consumption proof | done | plans/evidence/d-ref-00/probe-proof.json |
+| D-REF-01 | UI shell + conversation path + SSE projection | todo | plans/evidence/d-ref-01/ui-proof.json |
+| D-REF-02 | Sprite wake path, local sidecar | todo | plans/evidence/d-ref-02/wake-proof.json |
+| D-REF-03 | Class A request ops + Job continuation | todo | plans/evidence/d-ref-03/classa-proof.json |
+| D-REF-04 | Class B acknowledge Job + fake Effect | todo | plans/evidence/d-ref-04/classb-proof.json |
+| D-REF-05 | Class C import-samples Batch | todo | plans/evidence/d-ref-05/classc-proof.json |
+| D-REF-06 | Class D approval Flow + UI decision | todo | plans/evidence/d-ref-06/classd-proof.json |
+| D-REF-07 | Demo tasks up/test/down/fly | todo | plans/evidence/d-ref-07/demo-proof.json |
+| D-REF-08 | Acceptance + diagram + report + PR | todo | plans/evidence/d-ref-08/acceptance-proof.json |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
 P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only
