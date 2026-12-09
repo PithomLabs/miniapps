@@ -1,0 +1,266 @@
+=== cmd: matrix -v pass (all P4 + P2/P3 regression tests by name, disposable Docker PG18)
+=== base: 7f9e8a1 distance/p4-core-durability (uncommitted P4 work)
+=== date: 2026-12-09T06:18:12Z
+=== RUN   TestCalendarSeamVocabulary
+--- PASS: TestCalendarSeamVocabulary (0.00s)
+=== RUN   TestBookingHoldConfirm
+--- PASS: TestBookingHoldConfirm (0.45s)
+=== RUN   TestBookingDoubleHoldRefused
+--- PASS: TestBookingDoubleHoldRefused (0.01s)
+=== RUN   TestBookingExpiryReleases
+--- PASS: TestBookingExpiryReleases (0.01s)
+=== RUN   TestWebhookDeliveryBattery
+--- PASS: TestWebhookDeliveryBattery (0.05s)
+=== RUN   TestWebhookGatesDestinations
+--- PASS: TestWebhookGatesDestinations (0.01s)
+=== RUN   TestWebhookTimeoutIsUnknown
+--- PASS: TestWebhookTimeoutIsUnknown (5.03s)
+=== RUN   TestWebhookTLSVerified
+2026/12/09 14:18:21 http: TLS handshake error from 127.0.0.1:49960: remote error: tls: bad certificate
+--- PASS: TestWebhookTLSVerified (0.08s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/adapters	6.691s
+?   	github.com/PithomLabs/miniapps/distance/core/auth	[no test files]
+=== RUN   TestAuthorizeAllowPaysOnce
+--- PASS: TestAuthorizeAllowPaysOnce (0.11s)
+=== RUN   TestAuthorizeRefusals
+--- PASS: TestAuthorizeRefusals (0.02s)
+=== RUN   TestAuthorizeBudgetFailures
+--- PASS: TestAuthorizeBudgetFailures (0.03s)
+=== RUN   TestAuthorizeConcurrentSingleDebit
+--- PASS: TestAuthorizeConcurrentSingleDebit (0.06s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/authorize	1.231s
+=== RUN   TestSpendAtomicAcrossScopes
+--- PASS: TestSpendAtomicAcrossScopes (0.12s)
+=== RUN   TestSpendStormNeverOverdrafts
+--- PASS: TestSpendStormNeverOverdrafts (0.14s)
+=== RUN   TestRaiseAndResume
+--- PASS: TestRaiseAndResume (0.03s)
+=== RUN   TestGateHardStopAndNeedsYou
+--- PASS: TestGateHardStopAndNeedsYou (0.02s)
+=== RUN   TestAdvisoryBudgetsIgnored
+--- PASS: TestAdvisoryBudgetsIgnored (0.01s)
+=== RUN   TestLimitsAssess
+--- PASS: TestLimitsAssess (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/budgets	1.348s
+=== RUN   TestToolResultConverges
+--- PASS: TestToolResultConverges (0.10s)
+=== RUN   TestToolResultTenantIsolation
+--- PASS: TestToolResultTenantIsolation (0.01s)
+=== RUN   TestRunEventConverges
+--- PASS: TestRunEventConverges (0.01s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/callbacks	1.145s
+=== RUN   TestAcceptNewConversation
+--- PASS: TestAcceptNewConversation (0.12s)
+=== RUN   TestDuplicateConverges
+--- PASS: TestDuplicateConverges (0.01s)
+=== RUN   TestFollowUpOnIntakeConversation
+--- PASS: TestFollowUpOnIntakeConversation (0.02s)
+=== RUN   TestFollowUpDispatchMatrix
+--- PASS: TestFollowUpDispatchMatrix (0.04s)
+=== RUN   TestAcceptValidationAndAtomicity
+--- PASS: TestAcceptValidationAndAtomicity (0.01s)
+=== RUN   TestDispatchJobUniqueness
+--- PASS: TestDispatchJobUniqueness (0.01s)
+=== RUN   TestCoreTenantAuth
+--- PASS: TestCoreTenantAuth (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/intake	1.241s
+=== RUN   TestJobContractShapes
+--- PASS: TestJobContractShapes (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/jobs	1.021s
+?   	github.com/PithomLabs/miniapps/distance/core/migrations	[no test files]
+=== RUN   TestAppliedResolvesDone
+--- PASS: TestAppliedResolvesDone (0.10s)
+=== RUN   TestTerminalResolvesFailed
+--- PASS: TestTerminalResolvesFailed (0.01s)
+=== RUN   TestIdempotentSafeAuthorizesRetry
+--- PASS: TestIdempotentSafeAuthorizesRetry (0.02s)
+=== RUN   TestCapabilitiesRefused
+--- PASS: TestCapabilitiesRefused (0.01s)
+=== RUN   TestAuthoritativeAbsentNeedsQuiescence
+--- PASS: TestAuthoritativeAbsentNeedsQuiescence (0.01s)
+=== RUN   TestQuiescenceAfterExpiry
+--- PASS: TestQuiescenceAfterExpiry (0.04s)
+=== RUN   TestOwnerAttestedBindsParams
+--- PASS: TestOwnerAttestedBindsParams (0.02s)
+=== RUN   TestNotificationReconcileEndToEnd
+--- PASS: TestNotificationReconcileEndToEnd (0.01s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/reconcile	1.238s
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/runtime/v1	1.045s [no tests to run]
+=== RUN   TestForcedTakeoverRace
+--- PASS: TestForcedTakeoverRace (0.10s)
+=== RUN   TestPollChainsAndDeadLetters
+--- PASS: TestPollChainsAndDeadLetters (0.03s)
+=== RUN   TestExecuteHappyAndReplay
+--- PASS: TestExecuteHappyAndReplay (0.01s)
+=== RUN   TestExecuteRefusalAndUnknown
+--- PASS: TestExecuteRefusalAndUnknown (0.02s)
+=== RUN   TestExecuteFencedStandDown
+--- PASS: TestExecuteFencedStandDown (0.01s)
+=== RUN   TestNotifyDelivery
+--- PASS: TestNotifyDelivery (0.02s)
+=== RUN   TestSweepReapsAndDeadLetters
+--- PASS: TestSweepReapsAndDeadLetters (0.03s)
+=== RUN   TestReconcileRouting
+--- PASS: TestReconcileRouting (0.02s)
+=== RUN   TestRunnerEndToEnd
+--- PASS: TestRunnerEndToEnd (0.38s)
+=== RUN   TestReplayDeadRun
+--- PASS: TestReplayDeadRun (0.02s)
+=== RUN   TestMigrationVersionsPinned
+    worker2_test.go:482: river migrations: 8 versions
+    worker2_test.go:484: river migration version 1
+    worker2_test.go:484: river migration version 2
+    worker2_test.go:484: river migration version 3
+    worker2_test.go:484: river migration version 4
+    worker2_test.go:484: river migration version 5
+    worker2_test.go:484: river migration version 6
+    worker2_test.go:484: river migration version 7
+    worker2_test.go:484: river migration version 8
+--- PASS: TestMigrationVersionsPinned (0.00s)
+=== RUN   TestFencingMiddlewareWithCoreAuth
+--- PASS: TestFencingMiddlewareWithCoreAuth (0.00s)
+=== RUN   TestAdoptDefersWithoutRecord
+--- PASS: TestAdoptDefersWithoutRecord (0.04s)
+=== RUN   TestAdoptExecutesWithRecord
+--- PASS: TestAdoptExecutesWithRecord (0.03s)
+=== RUN   TestAdoptRejectsStaleRecord
+--- PASS: TestAdoptRejectsStaleRecord (0.06s)
+=== RUN   TestSweepReapsUnknown
+--- PASS: TestSweepReapsUnknown (0.02s)
+=== RUN   TestDispatchHappyPath
+--- PASS: TestDispatchHappyPath (0.02s)
+=== RUN   TestDispatchTerminalAndUnknown
+--- PASS: TestDispatchTerminalAndUnknown (0.01s)
+=== RUN   TestDispatchWakeFailureRetries
+--- PASS: TestDispatchWakeFailureRetries (0.01s)
+=== RUN   TestDispatchExhaustionDeadLetters
+--- PASS: TestDispatchExhaustionDeadLetters (0.03s)
+=== RUN   TestDispatchGateDenial
+--- PASS: TestDispatchGateDenial (0.01s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/worker	1.899s
+=== RUN   TestMigrateFreshAndIdempotent
+--- PASS: TestMigrateFreshAndIdempotent (0.17s)
+=== RUN   TestMigrateConcurrentBoot
+--- PASS: TestMigrateConcurrentBoot (0.12s)
+=== RUN   TestLatestAvailableFailsClosed
+--- PASS: TestLatestAvailableFailsClosed (0.00s)
+=== RUN   TestSchemaA12Inventory
+--- PASS: TestSchemaA12Inventory (0.08s)
+=== RUN   TestSchemaFKIndexCoverage
+--- PASS: TestSchemaFKIndexCoverage (0.08s)
+=== RUN   TestSchemaKeyUniques
+--- PASS: TestSchemaKeyUniques (0.09s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db	1.566s
+?   	github.com/PithomLabs/miniapps/distance/db/cmd/dbctl	[no test files]
+=== RUN   TestHappyPaths
+--- PASS: TestHappyPaths (0.11s)
+=== RUN   TestIllegalTransitionsRefused
+--- PASS: TestIllegalTransitionsRefused (0.01s)
+=== RUN   TestFailAndCancel
+--- PASS: TestFailAndCancel (0.02s)
+=== RUN   TestReassignKeepsScope
+--- PASS: TestReassignKeepsScope (0.01s)
+=== RUN   TestConcurrentTransitionsSerialize
+--- PASS: TestConcurrentTransitionsSerialize (0.05s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/machine	1.247s
+=== RUN   TestBucketFor
+--- PASS: TestBucketFor (0.00s)
+=== RUN   TestBuildPure
+--- PASS: TestBuildPure (0.00s)
+=== RUN   TestRebuildRoundTrip
+--- PASS: TestRebuildRoundTrip (0.11s)
+=== RUN   TestRebuildIdempotent
+--- PASS: TestRebuildIdempotent (0.01s)
+=== RUN   TestProjectionNeverAuthoritative
+--- PASS: TestProjectionNeverAuthoritative (0.17s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/projector	1.333s
+=== RUN   TestSeedConverges
+--- PASS: TestSeedConverges (0.22s)
+=== RUN   TestSeedV2Graph
+--- PASS: TestSeedV2Graph (0.15s)
+=== RUN   TestSeedVersionMismatchRefuses
+--- PASS: TestSeedVersionMismatchRefuses (0.23s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.633s
+=== RUN   TestTenantIsolationMatrix
+--- PASS: TestTenantIsolationMatrix (0.10s)
+=== RUN   TestWorkRoundTrip
+--- PASS: TestWorkRoundTrip (0.01s)
+=== RUN   TestPackImmutability
+--- PASS: TestPackImmutability (0.02s)
+=== RUN   TestRunsAndToolCalls
+--- PASS: TestRunsAndToolCalls (0.01s)
+=== RUN   TestEffectKeysAndInboxDedup
+--- PASS: TestEffectKeysAndInboxDedup (0.02s)
+=== RUN   TestLedgerOCC
+--- PASS: TestLedgerOCC (0.01s)
+=== RUN   TestReceipts
+--- PASS: TestReceipts (0.01s)
+=== RUN   TestUpdateAgentRun
+--- PASS: TestUpdateAgentRun (0.01s)
+=== RUN   TestSetAttemptOutcome
+--- PASS: TestSetAttemptOutcome (0.01s)
+=== RUN   TestTouchAndListStaleRuns
+--- PASS: TestTouchAndListStaleRuns (0.02s)
+=== RUN   TestGetSetEffect
+--- PASS: TestGetSetEffect (0.01s)
+=== RUN   TestSetNotificationOutcome
+--- PASS: TestSetNotificationOutcome (0.01s)
+=== RUN   TestSetBookingStatus
+--- PASS: TestSetBookingStatus (0.01s)
+=== RUN   TestListConversationsByContact
+--- PASS: TestListConversationsByContact (0.01s)
+=== RUN   TestNewIDShape
+--- PASS: TestNewIDShape (0.00s)
+=== RUN   TestTenancyRoundTrip
+--- PASS: TestTenancyRoundTrip (0.01s)
+=== RUN   TestContactsRoundTrip
+--- PASS: TestContactsRoundTrip (0.01s)
+=== RUN   TestConversationMessages
+--- PASS: TestConversationMessages (0.01s)
+=== RUN   TestMidTxRollbackLeavesNothing
+--- PASS: TestMidTxRollbackLeavesNothing (0.01s)
+=== RUN   TestDebitStormNeverOverdrafts
+    txproof_test.go:186: storm: ok=10 exhausted=6 version-retries=68
+--- PASS: TestDebitStormNeverOverdrafts (0.11s)
+=== RUN   TestInterleavedMultiTenantWriters
+--- PASS: TestInterleavedMultiTenantWriters (0.06s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.537s
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes	1.022s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/calendar	1.024s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/model	1.030s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/slack	1.028s [no tests to run]
+=== RUN   TestLifecycleKillRestart
+    lifecycle_test.go:101: killed agent reaped clean
+--- PASS: TestLifecycleKillRestart (0.80s)
+=== RUN   TestLifecycleSupervisorStopsClean
+--- PASS: TestLifecycleSupervisorStopsClean (0.75s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/local	2.574s
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/scripts	1.042s [no tests to run]
+=== exit: 0

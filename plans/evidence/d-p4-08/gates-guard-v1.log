@@ -1,0 +1,36 @@
+=== cmds: guard battery (CI guard job, local)
+=== base: 7f9e8a1 distance/p4-core-durability (uncommitted P4 work)
+=== date: 2026-12-09T06:16:47Z
+--- module allowlist
+allowlist done
+--- replaces
+replaces: clean
+--- third_party
+third_party dir: ./mom_n_pop/third_party
+third_party dir: ./golden-summarizer/third_party
+third_party dir: ./mom-n-pop/third_party
+third_party listed
+--- no internal imports
+internal: clean
+--- vendor-drift
+golden-summarizer: sdk@v0.1.3 IDENTICAL
+mom_n_pop: kernel@v0.1.4 IDENTICAL
+mom_n_pop: t1@v0.1.4 IDENTICAL
+mom-n-pop: kernel@v0.1.4 IDENTICAL
+mom-n-pop: t1@v0.1.4 IDENTICAL
+mom-n-pop: runtime@v0.1.4 IDENTICAL
+mom-n-pop: sdk@v0.1.3 IDENTICAL
+mom_n_pop_specbuild: no mirror declared, skipped
+vendor-drift: PASS
+vendor exit: 0
+--- dsn-guard
+dsn-guard: PASS
+dsn exit: 0
+--- spec-guard
+spec-guard: PASS
+spec exit: 0
+--- role-guard
+role-guard: PASS
+role exit: 0
+--- taskfile wiring
+wiring: ok

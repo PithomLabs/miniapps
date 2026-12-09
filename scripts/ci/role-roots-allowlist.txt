@@ -1,0 +1,12 @@
+# role-roots-allowlist.txt — top-level roots allowed to contain Go
+# implementation. One exact root per line. Deny-by-default: a .go file
+# anywhere else — including a brand-new top directory — fails
+# role-guard.sh. Role-definition dirs (distance-agent-2a,
+# distance-agent-2b-ui), contracts/, and plans/ are NEVER listed here
+# (R-0: definition and planning homes hold no implementation).
+distance
+golden-summarizer
+mom-n-pop
+mom_n_pop
+mom_n_pop_specbuild
+scripts

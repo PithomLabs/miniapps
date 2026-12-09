@@ -1,0 +1,75 @@
+=== new-test red check on BASE 2b8cbce (test files copied in; production untouched)
+=== verdict: all three new-test packages FAIL on base (new symbols/behavior absent)
+=== cmd: new-test red check on BASE 2b8cbce (tests copied in, production untouched)
+=== date: 2026-12-09T08:38:32Z
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/adapters	1.018s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/core/auth	[no test files]
+# github.com/PithomLabs/miniapps/distance/core/authorize [github.com/PithomLabs/miniapps/distance/core/authorize.test]
+distance/core/authorize/e2e_test.go:65:3: unknown field Pool in struct literal of type reconcile.Reconciler
+FAIL	github.com/PithomLabs/miniapps/distance/core/authorize [build failed]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/budgets	1.018s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/callbacks	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/intake	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/jobs	1.014s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/core/migrations	[no test files]
+# github.com/PithomLabs/miniapps/distance/core/reconcile [github.com/PithomLabs/miniapps/distance/core/reconcile.test]
+distance/core/reconcile/recovery_test.go:121:45: undefined: store.ReconcileStaleRefused
+distance/core/reconcile/recovery_test.go:215:18: undefined: RecoveryMaxAttempts
+distance/core/reconcile/recovery_test.go:234:45: undefined: store.ReconcileRecoveryExhausted
+FAIL	github.com/PithomLabs/miniapps/distance/core/reconcile [build failed]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/runtime/v1	1.014s [no tests to run]
+# github.com/PithomLabs/miniapps/distance/core/worker [github.com/PithomLabs/miniapps/distance/core/worker.test]
+distance/core/worker/worker4_test.go:125:21: undefined: preExecutionFence
+distance/core/worker/worker4_test.go:132:15: undefined: preExecutionFence
+distance/core/worker/worker4_test.go:166:21: undefined: preExecutionFence
+distance/core/worker/worker4_test.go:169:21: undefined: preExecutionFence
+FAIL	github.com/PithomLabs/miniapps/distance/core/worker [build failed]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db	1.017s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/db/cmd/dbctl	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/machine	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/projector	1.017s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.018s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes	1.014s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/calendar	1.014s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/model	1.014s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/slack	1.014s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/local	1.015s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/scripts	1.014s [no tests to run]
+FAIL
+=== exit: 1

@@ -66,6 +66,8 @@ jobs:
         run: ./scripts/ci/dsn-guard.sh
       - name: spec-importer guard (specbuild only)
         run: ./scripts/ci/spec-guard.sh
+      - name: role-ownership guard (R-0 placement + 2a/2b boundaries)
+        run: ./scripts/ci/role-guard.sh
       - name: taskfile wiring (countcheck pins + command spelling)
         run: |
           grep -q 'countcheck.py --label mompop' Taskfile.mompop.yml

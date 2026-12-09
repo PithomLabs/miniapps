@@ -1,0 +1,8 @@
+=== cmd: task evidence:collect
+=== base: 7f9e8a1 distance/p4-core-durability (uncommitted P4 work)
+=== date: 2026-12-09T06:16:51Z
+task: [evidence:collect] python3 scripts/ci/tracker-check.py
+tracker:check PASS (36 cards)
+task: [evidence:collect] ./scripts/ci/structure-check.sh
+structure-check: PASS
+=== exit: 0

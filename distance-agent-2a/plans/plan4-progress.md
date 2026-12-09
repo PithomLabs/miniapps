@@ -41,3 +41,37 @@ Local checkout is behind main (`41329db` vs `69ea316`).
 3 PRs open, #1 mergeable); A-27 P1-later package, A-28 G7 spec (155 files + 5 doc
 touchpoints inventoried), A-29 local-gate provisioning proposal with stated coverage
 gap, A-30 P2 entry checklist. Backlog extended and exhausted; P2 untouched.
+
+---
+
+## Reconciliation + P4 authorization record (2026-12-09, append-only)
+
+Everything above is preserved as the P0-era historical record. The
+following supersedes only the stale status lines (P1-later/P2
+"uncommitted", "P3+ LOCKED").
+
+Verified current state (Miniapps `main` @
+`7f9e8a181dd8ff8e338eb70d8d76b7b25c5d8d51`; Studio `main` @
+`b50ae1650fd5989e7ea39fe2fbf1263d934e8b7c`):
+
+- P0 formally exited (ruling D1–D8, unchanged).
+- P1-now merged (miniapps PR #1 @ `69ea316`, Studio PR #10).
+- P1-later merged (miniapps PR #2 @ `fed0cc0`; Studio rewire PR #13 @
+  `b50ae165`; Studio pin at Miniapps `fed0cc0`).
+- P2 merged through miniapps PR #4 (commit `1a07ab0` on that branch).
+- P3 accepted and merged through miniapps PR #4 (commits `05140d8` +
+  `b75df27`; guard fix `1992f1f`; merge `76920c2c`; tree-SHA-proven
+  identical to validated head `1992f1f`).
+- P3 publication addendum merged through miniapps PR #5 (main now
+  `7f9e8a1`).
+- Miniapps PR #3 (go-floor comment correction) remains open,
+  independent, and non-blocking.
+- P4 owner authorization received 2026-12-09 (`plans/prompt2.md`).
+  P4 implementation is now active. P5–P13 are NOT authorized.
+
+Current phase row amendments (the table above keeps its P0-era text):
+
+| P1-later | SUPERSEDED: merged via PR #2 | `fed0cc0` |
+| P2 | SUPERSEDED: merged via PR #4 | commit `1a07ab0`, merge `76920c2c` |
+| P3 | SUPERSEDED: accepted + merged via PR #4, addendum via PR #5 | report + addendum in `distance-agent-2a/plans/studio-integration-p3-report.md` |
+| P4 | ACTIVE (owner GO 2026-12-09) | branch `distance/p4-core-durability`; cards D-P4-01..08 |

@@ -1,0 +1,171 @@
+=== fresh-checkout validation: C1 62088d4 (docs/guards only)
+=== date: 2026-12-09T06:26:33Z
+role-guard: PASS
+role exit: 0
+task: [evidence:collect] python3 scripts/ci/tracker-check.py
+tracker:check PASS (28 cards)
+task: [evidence:collect] ./scripts/ci/structure-check.sh
+structure-check: PASS
+evidence exit: 0
+task: [test:build] ./scripts/ci/test-all.sh build
+test-all(build): PASS
+build exit: 0
+
+=== fresh-checkout validation: C2 1bd2cf7 full gates (verbatim transcript; NOTE the tracker FAIL below: real defect, fixed in C3)
+=== fresh-checkout C2 1bd2cf7 full gates
+=== date: 2026-12-09T06:24:05Z
+--- test:build
+task: [test:build] ./scripts/ci/test-all.sh build
+test-all(build): PASS
+build exit: 0
+--- test:unit
+task: [test:unit] ./scripts/ci/test-all.sh unit
+ok  	github.com/PithomLabs/miniapps/distance/core/adapters	1.030s
+?   	github.com/PithomLabs/miniapps/distance/core/auth	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/core/authorize	1.020s
+ok  	github.com/PithomLabs/miniapps/distance/core/budgets	1.029s
+ok  	github.com/PithomLabs/miniapps/distance/core/callbacks	1.037s
+ok  	github.com/PithomLabs/miniapps/distance/core/intake	1.036s
+ok  	github.com/PithomLabs/miniapps/distance/core/jobs	1.033s
+?   	github.com/PithomLabs/miniapps/distance/core/migrations	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/core/reconcile	1.037s
+ok  	github.com/PithomLabs/miniapps/distance/core/runtime/v1	1.041s
+ok  	github.com/PithomLabs/miniapps/distance/core/worker	1.039s
+ok  	github.com/PithomLabs/miniapps/distance/db	1.036s
+?   	github.com/PithomLabs/miniapps/distance/db/cmd/dbctl	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/db/machine	1.038s
+ok  	github.com/PithomLabs/miniapps/distance/db/projector	1.196s
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.038s
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.039s
+ok  	github.com/PithomLabs/miniapps/distance/fakes	1.031s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/calendar	1.031s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/model	1.015s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/slack	1.019s
+ok  	github.com/PithomLabs/miniapps/distance/local	1.020s
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+ok  	github.com/PithomLabs/miniapps/scripts	6.148s
+ok  	github.com/PithomLabs/miniapps/golden-summarizer	1.014s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop	1.045s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator	1.290s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/approval	3.103s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/contacts	1.237s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/followup	1.028s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/lead	1.028s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/persist	1.850s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/pricing	1.025s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/server	1.081s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/usecase	1.040s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/worker	1.030s
+?   	github.com/PithomLabs/miniapps/mom-n-pop	[no test files]
+ok  	github.com/PithomLabs/miniapps/mom-n-pop/host	1.018s
+ok  	github.com/PithomLabs/miniapps/mom-n-pop/ops	1.014s
+?   	github.com/PithomLabs/miniapps/mom_n_pop_specbuild	[no test files]
+test-all(unit): PASS
+unit exit: 0
+--- test:integration
+task: [test:integration] ./scripts/runtime/test-db.sh . DISTANCE_TEST_DATABASE_URL
+ok  	github.com/PithomLabs/miniapps/distance/core/adapters	6.699s
+?   	github.com/PithomLabs/miniapps/distance/core/auth	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/core/authorize	1.232s
+ok  	github.com/PithomLabs/miniapps/distance/core/budgets	1.351s
+ok  	github.com/PithomLabs/miniapps/distance/core/callbacks	1.144s
+ok  	github.com/PithomLabs/miniapps/distance/core/intake	1.236s
+ok  	github.com/PithomLabs/miniapps/distance/core/jobs	1.015s
+?   	github.com/PithomLabs/miniapps/distance/core/migrations	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/core/reconcile	1.235s
+ok  	github.com/PithomLabs/miniapps/distance/core/runtime/v1	1.018s
+ok  	github.com/PithomLabs/miniapps/distance/core/worker	1.930s
+ok  	github.com/PithomLabs/miniapps/distance/db	1.548s
+?   	github.com/PithomLabs/miniapps/distance/db/cmd/dbctl	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/db/machine	1.247s
+ok  	github.com/PithomLabs/miniapps/distance/db/projector	1.329s
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.650s
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.576s
+ok  	github.com/PithomLabs/miniapps/distance/fakes	1.013s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/calendar	1.013s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/model	1.013s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/slack	1.017s
+ok  	github.com/PithomLabs/miniapps/distance/local	2.568s
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+ok  	github.com/PithomLabs/miniapps/scripts	6.150s
+integration exit: 0
+--- test:lifecycle
+task: [test:lifecycle] ./scripts/runtime/test-db.sh . DISTANCE_TEST_DATABASE_URL -run 'TestLifecycle' -v
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/adapters	1.017s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/core/auth	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/authorize	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/budgets	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/callbacks	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/intake	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/jobs	1.014s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/core/migrations	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/reconcile	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/runtime/v1	1.012s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/worker	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db	1.016s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/db/cmd/dbctl	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/machine	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/projector	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.016s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.015s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes	1.013s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/calendar	1.013s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/model	1.013s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/slack	1.013s [no tests to run]
+=== RUN   TestLifecycleKillRestart
+    lifecycle_test.go:101: killed agent reaped clean
+--- PASS: TestLifecycleKillRestart (1.26s)
+=== RUN   TestLifecycleSupervisorStopsClean
+--- PASS: TestLifecycleSupervisorStopsClean (0.74s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/local	3.016s
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/scripts	1.013s [no tests to run]
+lifecycle exit: 0
+--- evidence:collect
+task: [evidence:collect] python3 scripts/ci/tracker-check.py
+tracker:check FAIL
+ - D-P4-08: done without Evidence
+task: Failed to run task "evidence:collect": exit status 1
+evidence exit: 201
+--- role-guard
+role-guard: PASS
+role exit: 0

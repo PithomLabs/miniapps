@@ -118,7 +118,22 @@ func (m *Machine) Transition(ctx context.Context, tenantID, convID string, tg Tr
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	s := store.New(nil).WithTx(tx)
+	moved, err := m.TransitionWithStore(ctx, store.New(nil).WithTx(tx), tenantID, convID, tg, reason)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return moved, nil
+}
+
+// TransitionWithStore applies one trigger inside the caller's store
+// handle: when that store is tx-bound, the transition joins the
+// caller's transaction (D-P4-02 single-tx acceptance); legality,
+// locking, and markers are identical to Transition. The caller owns
+// commit/rollback.
+func (m *Machine) TransitionWithStore(ctx context.Context, s *store.Store, tenantID, convID string, tg Trigger, reason string) (*store.Conversation, error) {
 	locked, err := s.LockConversation(ctx, tenantID, convID)
 	if err != nil {
 		return nil, err
@@ -140,9 +155,6 @@ func (m *Machine) Transition(ctx context.Context, tenantID, convID string, tg Tr
 	// on a closed row, reopened-marker leaves one). Same transaction,
 	// so atomicity is unchanged.
 	if err := m.sideEffects(ctx, s, tenantID, moved, tg, reason); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return moved, nil

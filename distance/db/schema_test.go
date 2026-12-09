@@ -9,9 +9,26 @@ import (
 // a12Tables is the exact A-12 table inventory (D-P3-01): 22 domain
 // tables. River tables are asserted separately by riverOK in the
 // migrate test; seed_meta is pinned seed infrastructure (D-P3-06);
+// reconcile_records is the P4 reconcile audit table (D-P4-04);
 // anything else in the schema fails this test.
+
+// kernelTables pins the exact Kernel K1-K8 table set (D-P4-02) that
+// db.Migrate installs via kernel pgstore Migrate. Owned upstream by
+// miniapp-kernel v0.1.4: a new kernel table fails loudly here for
+// deliberate review, never slips in silently.
+var kernelTables = []string{
+	"kernel_audit_events",
+	"kernel_idempotency",
+	"kernel_effects",
+	"kernel_attempts",
+	"kernel_receipts",
+	"kernel_cursors",
+	"kernel_tick_controls",
+	"kernel_schema_migrations",
+}
 var a12Tables = []string{
 	"tenants", "projects", "users",
+	"reconcile_records", // P4 addition (D-P4-04), not A-12
 	"contacts", "channel_identities",
 	"conversations", "messages", "interaction_events",
 	"tickets", "ticket_notes",
@@ -57,6 +74,9 @@ func TestSchemaA12Inventory(t *testing.T) {
 	}
 	want := map[string]bool{}
 	for _, n := range a12Tables {
+		want[n] = true
+	}
+	for _, n := range kernelTables {
 		want[n] = true
 	}
 	for _, n := range got {

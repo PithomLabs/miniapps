@@ -120,6 +120,24 @@ func (f *Fake) Confirm(resource string, start time.Time, contactRef, key string)
 	return *s, nil
 }
 
+// Inspect reports the slot held under key WITHOUT mutating anything.
+// Unknown slots, foreign keys, and empty keys refuse with
+// ErrUnknownHold. Added for ambiguity recovery: after a failed
+// Confirm, the executor observes (never mutates, never
+// blind-cancels) to decide between converge-done and UNKNOWN.
+func (f *Fake) Inspect(resource string, start time.Time, key string) (Slot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if key == "" {
+		return Slot{}, ErrUnknownHold
+	}
+	s, ok := f.slots[keyOf(resource, start)]
+	if !ok || s.Key != key {
+		return Slot{}, ErrUnknownHold
+	}
+	return *s, nil
+}
+
 // Cancel releases a hold, confirmation, or expired hold back to free
 // (unknown holds fail). Expired stays observable until explicitly
 // released, mirroring the reconcile-then-release cycle.

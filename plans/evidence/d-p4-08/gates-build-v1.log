@@ -1,0 +1,6 @@
+=== cmd: task test:build
+=== base: 7f9e8a1 distance/p4-core-durability (uncommitted P4 work)
+=== date: 2026-12-09T06:14:15Z
+task: [test:build] ./scripts/ci/test-all.sh build
+test-all(build): PASS
+=== exit: 0
