@@ -4,7 +4,8 @@
 **Applies to:** All AI coding agents, human contributors, reviewers, and automation operating in this repository  
 **Canonical Distance application root:** `distance/`  
 **Distance role-placement ruling:** R-0, owner-approved option (a): retain `distance/`  
-**Architecture baseline reviewed:** `7f9e8a1` (historical audit baseline; always verify the task's actual required commit)
+**Architecture baseline reviewed:** `7f9e8a1` (historical audit baseline; always verify the task's actual required commit)  
+**Companion (required for Distance work):** [AGENTS_ROLE_BOUNDARIES.md](AGENTS_ROLE_BOUNDARIES.md) — the deep role-governance reference; hierarchy in §5
 
 > **Mandatory instruction:** Read this entire file before planning or making any repository change. For Distance work, this file is the definitive repository-level authority for role boundaries, implementation placement, and agent operating procedure. Every task plan, implementation report, and pull request must classify production changes by responsibility. Do not treat a task prompt, branch name, directory name, prior PR, scaffolding README, or implementation convenience as permission to violate these rules.
 
@@ -129,6 +130,8 @@ Distance has two distinct runtime roles governed by Miniapp Studio as Role 1. Th
 > **Role 2a thinks, interprets, and proposes. Role 2b owns durable truth, authorizes, and executes. Role 1 governs the creation and deployment of both.**
 
 A coding agent working in this repository is a development instrument. It is not Distance Role 2a, does not become Role 2a by using an LLM, and does not become Role 2b by editing Core code. Distance Role 2a is the deployed product's bounded business conversational agent—not Studio's coding agent or a general-purpose coding-agent harness.
+
+The full ownership rules, file-placement map, and review protocol live in the required companion [AGENTS_ROLE_BOUNDARIES.md](AGENTS_ROLE_BOUNDARIES.md). Hierarchy: this file is the entry point and operating procedure; the boundaries document is the authoritative role-governance reference. On any conflict between the two, the boundaries document governs for role separation, and the conflict must be reported to the owner — never silently reinterpreted.
 
 A shared process host, machine, container, Sprite, network, or repository does not merge authority. A directory label does not determine responsibility. Classify code by what it does, what data it owns, which credentials/capabilities it holds, and which decisions it can make.
 

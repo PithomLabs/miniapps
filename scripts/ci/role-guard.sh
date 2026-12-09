@@ -10,11 +10,19 @@ ROOT="$(CDPATH= cd -- "$HERE/../.." && pwd)"
 
 fail=0
 
-# 1. Ruled implementation locations: distance/**, example modules,
-# scripts/support. Never role-definition dirs, contracts/, or plans/.
+# 1. Positive implementation-root allowlist (R5): every .go file must
+# live under a ruled root (role-roots-allowlist.txt: R-0 map +
+# deployable example modules + scripts). Deny-by-default beats the old
+# prohibited-dirs list — a new top directory with Go code fails until
+# the allowlist deliberately admits it. third_party mirrors stay
+# exempt (owned by vendor-drift.sh).
+ALLOW="$HERE/role-roots-allowlist.txt"
+[ -f "$ALLOW" ] || { echo "role-guard: allowlist missing: $ALLOW"; fail=1; }
 while IFS= read -r f; do
-  echo "role-guard: go file outside ruled locations: $f"; fail=1
-done < <(cd "$ROOT" && find distance-agent-2a distance-agent-2b-ui contracts plans -name '*.go' 2>/dev/null)
+  top="${f%%/*}"
+  [ "$f" = "$top" ] && top="."
+  grep -qE "^$top$" "$ALLOW" 2>/dev/null || { echo "role-guard: go file outside allowlisted roots: $f"; fail=1; }
+done < <(cd "$ROOT" && find . -name '*.go' -not -path './.git/*' -not -path '*/third_party/*' 2>/dev/null | sed 's|^\./||')
 
 # 2. Contract purity: v1 imports stdlib only (no miniapps/miniapp-studio internal).
 if command -v go >/dev/null 2>&1; then

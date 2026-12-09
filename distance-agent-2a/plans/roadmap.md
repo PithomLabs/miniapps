@@ -14,6 +14,7 @@ P0–P3 COMPLETE
 | P2 — Local-first foundation            | Merged              | Miniapps PR #4                |
 | P3 — Contracts and Core data model     | Accepted and merged | Miniapps PR #4                |
 | P3 publication record                  | Merged              | Miniapps PR #5                |
+| P4 — Core durability and effects       | In review           | Miniapps PR #6                |
 
 **Latest repository state:**
 
@@ -37,7 +38,7 @@ The authoritative sequence is in [plan3.md](https://github.com/PithomLabs/miniap
 
 ## **P4 — Core durability and effects**
 
-NEXT PHASE — SEPARATE GO REQUIRED
+IN PR #6 — AWAITING REVIEW AND MERGE (implementation complete; merge requires human approval)
 
 Build the deterministic Core execution engine.
 
@@ -106,6 +107,8 @@ This is the next meaningful engineering milestone. P4 converts the P3 contracts 
 
 One important dependency: P0-2 verified the River module path and version, but P4 must still prove the real transaction, uniqueness, and retry semantics before integrating it. Also, the outstanding Connector dashboard facts (G3b) must be resolved before the live P5/P6/P10 integration legs.
 
+**Update 2026-12-09:** P4 has since been authorized and implemented; it is in PR #6 awaiting review and merge.
+
 ## **4. What the architecture is building toward**
 
 ## **Distance Miniapps — target system**
@@ -130,4 +133,4 @@ Studio creates and governs the software. Core owns business authority. The agent
 
 The ultimate goal is not merely to build a chatbot. It is to demonstrate that Miniapp Studio can produce, govern, and deploy an AI agent alongside a deterministic business system, with durable effects and human control.
 
-**My recommendation:** reconcile the progress records, then move to a P4 GO decision. P4 is the right next phase, but remains unauthorized until you explicitly approve it.
+**My recommendation:** reconcile the progress records, then move to a P4 GO decision. P4 is the right next phase, but remains unauthorized until you explicitly approve it. [SUPERSEDED 2026-12-09: P4 was authorized, implemented, and is in PR #6 awaiting review and merge.]

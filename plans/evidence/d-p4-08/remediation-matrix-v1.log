@@ -1,0 +1,120 @@
+=== cmd: remediation regression pass -v (25 tests, disposable Docker PG18)
+=== base: 2b8cbce distance/p4-core-durability (uncommitted remediation)
+=== date: 2026-12-09T08:37:10Z
+=== RUN   TestBookingConfirmCrashConverges
+--- PASS: TestBookingConfirmCrashConverges (0.47s)
+=== RUN   TestWebhookHTTPSOnly
+--- PASS: TestWebhookHTTPSOnly (0.00s)
+=== RUN   TestWebhookKeyDedup
+--- PASS: TestWebhookKeyDedup (0.02s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/adapters	1.522s
+?   	github.com/PithomLabs/miniapps/distance/core/auth	[no test files]
+=== RUN   TestBudgetExhaustResumeExecutesOnce
+--- PASS: TestBudgetExhaustResumeExecutesOnce (0.28s)
+=== RUN   TestAuthorizedRecoveryConvergesSinglePay
+--- PASS: TestAuthorizedRecoveryConvergesSinglePay (0.16s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/authorize	1.460s
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/budgets	1.025s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/callbacks	1.019s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/intake	1.024s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/jobs	1.018s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/core/migrations	[no test files]
+=== RUN   TestPendingFastPathAdoptsFirst
+--- PASS: TestPendingFastPathAdoptsFirst (0.14s)
+=== RUN   TestStaleAbsentRefuses
+--- PASS: TestStaleAbsentRefuses (0.03s)
+=== RUN   TestStaleAppliedDone
+--- PASS: TestStaleAppliedDone (0.01s)
+=== RUN   TestStaleIdempotentSafeStaysUnknown
+--- PASS: TestStaleIdempotentSafeStaysUnknown (0.01s)
+=== RUN   TestRecoveryBudgetTerminates
+--- PASS: TestRecoveryBudgetTerminates (0.07s)
+=== RUN   TestQueuedNotificationEvidenceRecovery
+--- PASS: TestQueuedNotificationEvidenceRecovery (0.03s)
+=== RUN   TestAuthorizedAbandonsFastPath
+--- PASS: TestAuthorizedAbandonsFastPath (0.04s)
+=== RUN   TestPendingFastPathDedup
+--- PASS: TestPendingFastPathDedup (0.04s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/reconcile	1.410s
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/runtime/v1	1.025s [no tests to run]
+=== RUN   TestForcedTakeoverRace
+--- PASS: TestForcedTakeoverRace (0.14s)
+=== RUN   TestExecuteBudgetExhaustionCancels
+--- PASS: TestExecuteBudgetExhaustionCancels (0.01s)
+=== RUN   TestAdoptedAwayPreExecutionFence
+--- PASS: TestAdoptedAwayPreExecutionFence (0.03s)
+=== RUN   TestPreExecutionFenceTable
+--- PASS: TestPreExecutionFenceTable (0.00s)
+=== RUN   TestNotifyAdoptedAwayStandsDown
+--- PASS: TestNotifyAdoptedAwayStandsDown (0.03s)
+=== RUN   TestNotifyAdoptExecutesWithRecord
+--- PASS: TestNotifyAdoptExecutesWithRecord (0.03s)
+=== RUN   TestRecordTerminalWins
+--- PASS: TestRecordTerminalWins (0.01s)
+=== RUN   TestRecordTakeoverRaceStorm
+    worker4_test.go:340: storm: done=1 stale=23 (either distribution legal, every state checked)
+--- PASS: TestRecordTakeoverRaceStorm (0.41s)
+=== RUN   TestSweepReapsStuckNotify
+--- PASS: TestSweepReapsStuckNotify (0.05s)
+=== RUN   TestReconcileRoutesRecovery
+--- PASS: TestReconcileRoutesRecovery (0.06s)
+=== RUN   TestReconcileAppliesRefused
+--- PASS: TestReconcileAppliesRefused (0.01s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/core/worker	1.817s
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db	1.022s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/db/cmd/dbctl	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/machine	1.023s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/projector	1.023s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.019s [no tests to run]
+=== RUN   TestListStuckNotifications
+--- PASS: TestListStuckNotifications (0.10s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.143s
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes	1.015s [no tests to run]
+=== RUN   TestConfirmAfterConfirmedRefuses
+--- PASS: TestConfirmAfterConfirmedRefuses (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/calendar	1.019s
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/model	1.018s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/fakes/slack	1.019s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapps/distance/local	1.019s [no tests to run]
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+=== RUN   TestRoleGuardAllowlistCoversTree
+--- PASS: TestRoleGuardAllowlistCoversTree (0.01s)
+=== RUN   TestRoleGuardForbidsPlanningRoots
+--- PASS: TestRoleGuardForbidsPlanningRoots (0.00s)
+=== RUN   TestRoleGuardScriptPasses
+--- PASS: TestRoleGuardScriptPasses (0.26s)
+PASS
+ok  	github.com/PithomLabs/miniapps/scripts	1.296s
+=== exit: 0

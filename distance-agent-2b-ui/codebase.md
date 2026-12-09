@@ -19,10 +19,10 @@ distance/agent/
 
 Role 2b
 Core
-distance/core/
+distance/core/ · distance/db/
 - Business authority
 - Durable workflows
-- Database and state
+- Database and state (distance/db/ is Role 2b persistence per the R-0 ruling, not a neutral shared layer)
 - Effect authorization
 - Execution and reconciliation
 
@@ -36,7 +36,7 @@ Common communication protocol, tool schemas and result definitions. No business 
 
 Supporting components
 
-distance/db/ · distance/ui/ · distance/fakes/ · distance/local/
+distance/ui/ · distance/fakes/ · distance/local/
 
 
 2. Two roles, different authority

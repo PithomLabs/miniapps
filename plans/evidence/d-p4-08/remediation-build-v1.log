@@ -1,0 +1,6 @@
+=== cmd: task test:build (remediation round)
+=== base: 2b8cbce distance/p4-core-durability (uncommitted remediation)
+=== date: 2026-12-09T08:35:05Z
+task: [test:build] ./scripts/ci/test-all.sh build
+test-all(build): PASS
+=== exit: 0

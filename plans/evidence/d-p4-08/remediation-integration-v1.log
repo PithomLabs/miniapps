@@ -1,0 +1,29 @@
+=== cmd: task test:integration (remediation round)
+=== base: 2b8cbce distance/p4-core-durability (uncommitted remediation)
+=== date: 2026-12-09T08:35:33Z
+task: [test:integration] ./scripts/runtime/test-db.sh . DISTANCE_TEST_DATABASE_URL
+ok  	github.com/PithomLabs/miniapps/distance/core/adapters	6.750s
+?   	github.com/PithomLabs/miniapps/distance/core/auth	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/core/authorize	1.592s
+ok  	github.com/PithomLabs/miniapps/distance/core/budgets	1.366s
+ok  	github.com/PithomLabs/miniapps/distance/core/callbacks	1.148s
+ok  	github.com/PithomLabs/miniapps/distance/core/intake	1.242s
+ok  	github.com/PithomLabs/miniapps/distance/core/jobs	1.016s
+?   	github.com/PithomLabs/miniapps/distance/core/migrations	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/core/reconcile	1.510s
+ok  	github.com/PithomLabs/miniapps/distance/core/runtime/v1	1.019s
+ok  	github.com/PithomLabs/miniapps/distance/core/worker	2.562s
+ok  	github.com/PithomLabs/miniapps/distance/db	1.567s
+?   	github.com/PithomLabs/miniapps/distance/db/cmd/dbctl	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/db/machine	1.256s
+ok  	github.com/PithomLabs/miniapps/distance/db/projector	1.341s
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.700s
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.597s
+ok  	github.com/PithomLabs/miniapps/distance/fakes	1.013s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/calendar	1.014s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/model	1.013s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/slack	1.019s
+ok  	github.com/PithomLabs/miniapps/distance/local	2.596s
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+ok  	github.com/PithomLabs/miniapps/scripts	6.398s
+=== exit: 0

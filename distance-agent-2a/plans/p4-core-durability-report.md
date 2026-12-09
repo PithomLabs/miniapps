@@ -82,6 +82,45 @@ interface with the fake behind a test-only shim
   section — owner reconciles), `AGENTS_ROLE_BOUNDARIES.md`,
   `roadmap.md`, `codebase.md`.
 
+## Remediation round (review BLOCKED → fixes, same PR)
+
+The owner review blocked PR #6 on three structural defects plus an
+ADR ordering conflict and fencing/toctou constraints. All were
+remediated in place (R0–R6, same branch, no new phase, no Studio
+changes); each commit below was validated in a fresh detached
+checkout before push:
+
+- R0: ADR-0001 remediation amendment (claim-first ordering adopted
+  with rationale, generation-only fence semantics cited to the K6
+  source, recovery matrix + lock/fence boundaries recorded).
+- R1: budget-exhaustion cancels (no churn); adoption-first claim
+  recovery for pending/queued (dedup → adopt with no lock held →
+  lock + re-read → evidence-free retry or provider evidence reusing
+  the adoption); Resume converges end to end; sweep reaps
+  stuck-queued notifications; recovery backstop (25 records) goes
+  terminal with history.
+- R2: stale post-execution marks UNKNOWN + `stale_generation`,
+  leaves the K6 key undecided, and reconciles observation-first
+  (applied → done, terminal → failed, absent + quiescence + stale →
+  refused, else UNKNOWN); generation check + outcome write share one
+  conversation-locked transaction; reconciled-terminal rows win over
+  late records; `TestForcedTakeoverRace` strengthened (barrier +
+  provider-≤-once kept; asserts unknown + undecided + routed).
+- R3: webhooks HTTPS-only (no test exception; fake is TLS-only).
+- R4: 29-test regression battery (worker/engine/e2e/adapter/store/
+  guard), red-then-green per defect; provider idempotency contracts
+  documented + tested for BOTH adapters (webhook receiver dedupes
+  `X-Distance-Key` genuinely; calendar per-op guarantees pinned).
+- R5: AGENTS.md ↔ boundaries-doc hierarchy, roadmap P4 status,
+  codebase.md R-0 consistency, positive root allowlist in
+  role-guard.sh with Go regression tests, PR description corrected.
+- R6: full battery re-green (build/unit-34/integration-20-0skips/
+  lifecycle/evidence-36/guards/secrets), 29/29 remediation matrix,
+  fresh-checkout validation, push, CI green — STOP unmerged.
+
+Proof: `plans/evidence/d-p4-08/remediation-proof.json` (+
+`remediation-*.log` transcripts, incl. base-checkout red evidence).
+
 ## Residuals and deferred work
 
 - Refused-after-execution provider orphans need a future audit sweep.
