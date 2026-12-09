@@ -1,7 +1,13 @@
-# A-28 — G7 rename execution spec (awaits owner authorization; NO execution here)
+# A-28 — G7 rename execution spec (EXECUTED 2026-12-08 as Studio PR #12)
 
 **Date:** 2026-12-08. Goal: make `kernel`/`t1` resolvable as `miniapp-studio/kernel`
 and `miniapp-studio/t1`, then cut fresh tags. Mechanical + verified; zero API change.
+**Outcome:** executed as Studio commit `2b1b3c79`, merged `601ea2ac`;
+tags `kernel/t1/runtime/v0.1.4` cut (all peel `2b1b3c79`), proxy-resolution
+proven with no replaces (see `p0-g5-tag-record.md`). Spec body below retained
+as the executed plan; authoritative inventory was Studio
+`plans/prompt_g7/g7report.md` (239 files incl. R1/R2/R3 hand-edits — this
+doc's pre-execution estimate differs and is not corrected retroactively).
 
 ## Scope (exact inventory @ e3710849; regenerate with the same greps at execution)
 

@@ -12,6 +12,8 @@ evidence, responsible owner, and unlock condition. Linked from `plan4-progress.m
 - **Evidence:** `p0/p0-1-amendment-draft.md` (draft text + prerequisites + sunset clause).
 - **Owner:** project owner (only authority that can amend frozen Studio scope).
 - **Unlocks:** P0-exit (partial); Role 2a scope (P5) and Addendum-D lane A eligibility.
+- **RESOLVED D1 2026-12-08:** approved as drafted; filed via Studio PR #9,
+  merged `08ccb9c` (verified one file, approved text, checks green).
 
 ## OWNBLOCK-G2 — Approve the migration matrix
 
@@ -20,6 +22,9 @@ evidence, responsible owner, and unlock condition. Linked from `plan4-progress.m
 - **Evidence:** `p0/p0-3-migration-matrix.md` (3 moves, 2 stays, 5 Studio ref updates).
 - **Owner:** project owner.
 - **Unlocks:** P1 migration execution.
+- **RESOLVED D2 2026-12-08:** matrix approved as reconciled (row 3
+  executed; rows 1–2 + D2/§3.1 exception confirmed for P1-later
+  execution on phased GO).
 
 ## OWNBLOCK-G3 — Connector dashboard facts
 
@@ -33,6 +38,8 @@ evidence, responsible owner, and unlock condition. Linked from `plan4-progress.m
   P0-5 connector record on receipt.
 - **Owner:** project owner (dashboard access + credential authority).
 - **Unlocks:** P0-5 record completion; P5/P6/P10 live/connector legs.
+- **RESOLVED D3 2026-12-08:** parameterized contracts accepted for P0;
+  live facts deferred to G3b (mandatory before P5/P6/P10 live legs).
 
 ## OWNBLOCK-G4 — Budget authority decision
 
@@ -42,6 +49,8 @@ evidence, responsible owner, and unlock condition. Linked from `plan4-progress.m
 - **Evidence:** plan4 Decision 3; `p0/p0-owner-gates.md` (G4).
 - **Owner:** project owner.
 - **Unlocks:** P12 design/build.
+- **RESOLVED D4 2026-12-08:** Role 2b owns cap + spend evidence;
+  Gate 1/2 human. Recorded in `p0-7-budget-authority.md`.
 
 ## OWNBLOCK-G5 — Studio SDK-export decision
 
@@ -55,6 +64,12 @@ evidence, responsible owner, and unlock condition. Linked from `plan4-progress.m
 - **Evidence:** `p0/p0-2-dependency-map.md` (module map + publish-status probes).
 - **Owner:** project owner.
 - **Unlocks:** P1 module wiring; P3 contract/data-model work.
+- **Status 2026-12-08:** v0.1.3 tag operations complete (record:
+  `p0-g5-tag-record.md`); SUPERSEDED by v0.1.4 publication
+  (kernel/t1/runtime, all peel `2b1b3c79`, proxy-proven).
+  sdk/v0.1.3 still live.
+- **RESOLVED D5 2026-12-08:** export path ratified as published; no
+  further tag operations.
 
 ## OWNBLOCK-G6 — Sibling scope + platform confirms
 
@@ -65,6 +80,8 @@ evidence, responsible owner, and unlock condition. Linked from `plan4-progress.m
 - **Evidence:** `p0/p0-6-platform-decisions.md`; `p0/p0-8-inventory.md` (OQ3).
 - **Owner:** project owner.
 - **Unlocks:** P1 CI setup; P10 mTLS design.
+- **RESOLVED D6 2026-12-08:** 2b/UI stays in-plan, GitHub Actions,
+  Core-operated ephemeral CA — all confirmed.
 
 ## OWNBLOCK-G3b — Dashboard connector inventory (follow-up; G3 inspection complete)
 
@@ -76,34 +93,50 @@ evidence, responsible owner, and unlock condition. Linked from `plan4-progress.m
   recorded in `p0-5-connector-record.md`).
 - **Owner:** project owner. **Unlocks:** P5/P6/P10 live legs. Design/implementation
   proceeds on parameterized contracts meanwhile.
+- **P0 AFTERCARE (ruling D8):** G3b stays OPEN past P0 exit. Dashboard
+  facts are MANDATORY before any P5/P6/P10 live integration,
+  credential grant, or provider operation — no bypass.
 
-## OWNBLOCK-G7 — Studio module-path rename (follow-up; G5 tags pushed + verified)
+## OWNBLOCK-G7 — Studio module-path rename — CLOSED 2026-12-08
 
-- **Exact action:** authorize a Studio change renaming `miniapp-kernel` →
-  `miniapp-studio/kernel` and `miniapp-t1` → `miniapp-studio/t1` (2 go.mod module
-  lines + mechanical import rewrites + requires updates + full Studio test proof),
-  then cut fresh `kernel`/`t1`/`runtime` tags from the rename commit.
-- **Reason:** G5 verification proved kernel/t1 unresolvable under divergent paths
-  (`p0-g5-tag-record.md`); `sdk/v0.1.3` is live; `kernel|t1|runtime/v0.1.3` are inert
-  (left in place — tag moves/deletes never authorized).
-- **Owner:** project owner. **Unlocks:** lane/host migration (kernel/t1/runtime
-  importers) + runtime consumption generally.
+- **Exact action (executed):** Studio G7 rename authorized, implemented
+  (commit `2b1b3c79`), merged via PR #12 (`601ea2ac`), tags
+  `kernel/t1/runtime/v0.1.4` cut from the rename commit (all peel
+  `2b1b3c79`), resolution proven with no `replace` directives.
+- **Reason (resolved):** G5 verification proved kernel/t1 unresolvable
+  under divergent paths (`p0-g5-tag-record.md`); the rename + v0.1.4
+  tags resolve exactly that. `sdk/v0.1.3` still live;
+  `kernel|t1|runtime/v0.1.3` remain inert pointers (never moved).
+- **Evidence:** `p0-g5-tag-record.md` v0.1.4 section; A-30 OWNBLOCK-G7
+  checked; consumer proof in
+  `miniapp-studio:plans/prompt_g7/evidence/tag-resolution-published-v1.log`.
+- **Unlocked:** lane/host migration (kernel/t1/runtime importers) +
+  runtime consumption generally — Studio-side dependencies now
+  satisfied; execution still needs the P1-later phased GO.
 
-## P0-EXIT — DECLARED 2026-12-08
+## P0-EXIT — FORMALLY EXITED 2026-12-08 (owner ruling D1–D8)
 
-- **Basis:** G1 approved+filed (PR #9, unmerged); G2 approved; G3 inspection complete
-  (residual → G3b); G4 approved (Role 2b owns cap); G5 exact operations complete
-  (4 tags pushed+verified; premise gap → G7); G6 approved (scope/CI/CA).
-  P0-0/P0-2/P0-4/P0-6/P0-8 records accepted by owner approval.
+- **Basis (as transcribed):** G1 approved+filed (PR #9, unmerged); G2 approved;
+  G3 inspection complete (residual → G3b); G4 approved (Role 2b owns cap); G5
+  exact operations complete (4 tags pushed+verified; premise gap → G7); G6
+  approved (scope/CI/CA). P0-0/P0-2/P0-4/P0-6/P0-8 records accepted by owner approval.
 - **Unlocks:** P1 execution per the phased GO (P1-now scope: skeleton + CI + tracker +
   golden migration + golden-compat; lane/host rows wait on G7). P2+ stay gated.
+- **Reconciliation 2026-12-08:** basis verified current at ruling time
+  (G7 closed, miniapps PR #1 + Studio PR #10/#12 merged, P1-now on
+  main, Studio PR #9 merged `08ccb9c` under D1).
+- **Formal ruling D1–D8:** G1–G6 resolved as marked above; P0-0, P0-2,
+  P0-4, P0-6, P0-8 accepted as reconciled; P0-7 structure accepted;
+  G3b carried as explicit P0 aftercare. Full text:
+  `p0-exit-report.md` → "Owner ruling". P1-now-complete does NOT
+  authorize P1-later or P2 — both need separate phased GOs.
 
 ## P1–P13 — BLOCKED (unlock: P0-EXIT + phased GO)
 
 | Phase | State | Precise unlock condition |
 |---|---|---|
-| P1 monorepo + migration | BLOCKED | P0-EXIT (needs G2 matrix, G5 SDK wiring, G6 CI) + phased GO |
-| P2 local foundation | BLOCKED | P1 green |
+| P1 monorepo + migration | P1-NOW COMPLETE on main (`69ea316`); P1-LATER COMPLETE uncommitted (`/tmp/mm`: D-P1-06..11) | Awaiting review + merge sequencing (miniapps migration PR first, then Studio rewire PR, then pin advance) |
+| P2 local foundation | COMPLETE (uncommitted, /tmp/mm) | D-P2-01..08 done: PG18 lifecycle, migrations+river, file secrets, seed, 3 fakes, setup/doctor, serve+lifecycle, zero-cred gate (0 external dials); no P1/P2 code committed or pushed |
 | P3 contracts + data model | BLOCKED | P1 green (needs G5 for imports; G6-CI for gates) |
 | P4 Core durability | BLOCKED | P3 green |
 | P5 Role 2a runtime | BLOCKED | P0-EXIT (needs G1 amendment, G3 model connector) + P4 green |
@@ -116,5 +149,6 @@ evidence, responsible owner, and unlock condition. Linked from `plan4-progress.m
 | P12 business loop | BLOCKED | P0-EXIT (needs G4 authority) + P4 green |
 | P13 acceptance | BLOCKED | all prior gates green |
 
-No phase has started; no phase files, code, or infrastructure exist. This register is
-the single source of blocked-state truth until P0-EXIT.
+P1-now has executed and merged (`69ea316`); P1-later and P2+ have not started.
+No P2+ phase files, code, or infrastructure exist. This register is the single
+source of blocked-state truth until formal P0-EXIT.

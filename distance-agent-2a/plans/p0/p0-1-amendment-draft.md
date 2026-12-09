@@ -1,9 +1,11 @@
-# P0-1 — DRAFT `roadmap-amendment-02-distance-role2a.md` (NOT APPROVED)
+# P0-1 — `roadmap-amendment-02-distance-role2a.md` (APPROVED D1, FILED)
 
-**Date:** 2026-12-08 (P0 agent-side draft, plan4 GO). **Status: draft for owner
-approval. No Role 2a implementation may begin until the owner approves this text
-(possibly amended) and it is filed in Studio.** Filing it in Studio is itself a
-Studio change requiring the owner's commit authorization at that time.
+**Date:** 2026-12-08 (P0 agent-side draft, plan4 GO). **Status: owner-approved
+as drafted (ruling D1, 2026-12-08) and filed in Studio** as
+`plans/vision/roadmap-amendment-02-distance-role2a.md` via PR #9, merged
+`08ccb9c` (parents `601ea2ac` + `3b62c22`). Amendment body below is the
+approved text, byte-identical to the merged file modulo the filed-record
+status header.
 
 ---
 

@@ -47,3 +47,7 @@ justifies it through the P0-2 boundary rules.
 both roles + UI + Studio workstreams with gates intact. If the owner splits 2b/UI
 planning into the sibling folder, P3/P4/P6/P7 units move with their gates; this
 record is then updated. No code or planning content is duplicated in the meantime.
+**Reconciliation 2026-12-08:** sibling now holds one committed `README.md`
+(role definition placeholder, `f78f050`; "scaffolding, not implementation",
+planning stays in `distance-agent-2a`). Substance unchanged — still reserved,
+no split. No action.

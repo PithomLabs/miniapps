@@ -1,0 +1,7 @@
+{
+  "app": "estimator",
+  "builder": "genbuild/v1",
+  "built_at": "2026-12-02T14:45:25Z",
+  "model": "NOT_RUN (hand-authored input; OpenCode lane needs owner model credentials)",
+  "spec_digest_sha256": "82b0459ed299c8052fc5bffbe10121401016b1f79df883b0f4e31c6e45679a6b"
+}

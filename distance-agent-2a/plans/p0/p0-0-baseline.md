@@ -48,3 +48,15 @@ Commands (all read-only; one `git fetch` of remote refs only, no branch/tag writ
 peel, `git fetch origin refs/heads/main` + `merge-base --is-ancestor`,
 `git diff --stat e3710849 3b92290`, `gh pr list --state all`, `git reflog` of
 tracking refs, `plans/vision/todo.md` lines 10–84.
+
+## Revalidation (2026-12-08 post-G7; original above retained as history)
+
+| Item | Value |
+|---|---|
+| `v0.1.3` tag object / peel | `a9764b7…` / `e3710849…` — UNCHANGED (immutable ✓) |
+| `origin/main` | `601ea2ac` = **Merge PR #12** (G7 rename). Parents `9cb87065` (Merge PR #11) + `2b1b3c79` (G7); merged tree == G7 tree |
+| Since `3b92290` | PR #10 merged (`7b14d5c`, golden-compat rewire), PR #11 merged (`9cb8706`, miniapps pin), PR #12 merged (`601ea2ac`, G7) |
+| `v0.1.4` tags | `kernel/t1/runtime/v0.1.4` present, all annotated, all peel to `2b1b3c79` (see `p0-g5-tag-record.md`) |
+| Origin branches | `main` + `distance/amendment-02` (PR #9, open) only; `g7-module-rename`, `distance/a29-miniapps-pin` deleted post-merge; `vision-v2.2` still absent |
+| Studio PR #9 | OPEN, no reviews (amendment text claims owner approval-as-drafted; merge unauthoritized) |
+| Canonical baseline | Tagged `v0.1.3` immutable; live `origin/main @ 601ea2ac`. P1+ pins: kernel/t1/runtime @ v0.1.4, sdk @ v0.1.3 |

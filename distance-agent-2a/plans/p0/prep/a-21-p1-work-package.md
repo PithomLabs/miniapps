@@ -54,3 +54,24 @@ Delete ONLY after step-4 proof is filed. `templates/`, `testdata/golden-intent/`
 
 Every step is a separate commit; any red step reverts its commit without touching
 other steps. Old Studio content is the fallback until step 5 lands.
+
+## Reconciliation (2026-12-08 post-G7; steps above retained, statuses corrected)
+
+- **Step 1 EXECUTED:** miniapps PR #1 merged (`69ea316`): root module,
+  Taskfiles, AGENTS.md/README, `plans/tracker.md` + cards, CI — all on main.
+- **Step 2 PENDING (P1-later):** pins are now `kernel/t1/v0.1.4` (v0.1.3
+  kernel/t1 are inert — never pin them). The "absolute
+  `miniapp-studio` replace" is already gone (current estimator
+  go.mod carries only relative `../../../t1|kernel` replaces with
+  post-G7 paths — verified on Studio `main`); drop those for the
+  v0.1.4 pins. Flatten-vs-D2 follows the SUPERSESSION above.
+- **Step 3 SPLIT:** golden half EXECUTED (moved, renamed, builds green);
+  residual: drop golden's `third_party/sdk` replace (fork proven a
+  byte-identical subset of published `sdk/v0.1.3` — safe one-line
+  P1-later item). mom-n-pop half PENDING with v0.1.4 pins.
+- **Step 4 PARTIAL:** `server/golden_test.go` row DONE (Studio PR #10,
+  merged); specbuild/guard/allowlist/Taskfile rows PENDING with the
+  lane/host moves. `sdk/v0.1.3` pin unchanged throughout.
+- **Step 5 PENDING** (needs step-4 green on the moved rows).
+- **§3.1 exception:** D2 nested-module shape proven by golden FullLoop;
+  formal exception grant rides with the G2 ruling (see exit report).

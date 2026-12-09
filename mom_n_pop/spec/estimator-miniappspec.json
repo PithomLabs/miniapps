@@ -1,0 +1,77 @@
+{
+  "app": {
+    "id": "estimator",
+    "slug": "estimator",
+    "name": "estimator",
+    "appVersion": "1.0.0",
+    "owner": "workspace-owner"
+  },
+  "data": {
+    "entities": []
+  },
+  "ui": {
+    "pages": [
+      {
+        "id": "p1",
+        "title": "estimator",
+        "path": "/",
+        "components": []
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "id": "price_estimate",
+      "trigger": {
+        "type": "manual"
+      },
+      "steps": [
+        {
+          "id": "s1",
+          "type": "finish",
+          "message": "draft estimate with line items and range recorded"
+        }
+      ]
+    }
+  ],
+  "capabilities": {},
+  "business": {
+    "capabilities": [
+      {
+        "id": "property-pricing",
+        "title": "Property pricing",
+        "uses": [
+          "trigger:manual"
+        ]
+      },
+      {
+        "id": "draft-estimate-record",
+        "title": "Draft estimate record",
+        "uses": [
+          "trigger:manual"
+        ]
+      }
+    ]
+  },
+  "policies": {
+    "confirmation": {
+      "externalWrites": "disabled"
+    },
+    "limits": {}
+  },
+  "fixtures": [
+    {
+      "name": "smoke",
+      "workflows": [
+        "price_estimate"
+      ]
+    }
+  ],
+  "presentation": {
+    "theme": "light"
+  },
+  "metadata": {
+    "schemaVersion": "miniappspec/v1",
+    "provenance": {}
+  }
+}

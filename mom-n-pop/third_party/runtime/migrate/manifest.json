@@ -1,0 +1,98 @@
+[
+  {
+    "module": "fx",
+    "version": 1,
+    "name": "fx_authz",
+    "sha256": "b3b4f831715599c5b24bb927e52545b7efb1d3732c9fea934b4b0dc2903c76ce"
+  },
+  {
+    "module": "fx",
+    "version": 2,
+    "name": "limits",
+    "sha256": "c97c24510913abad5eee6f6b60b2b3dff81d8bb704ee58dea4d01fedee3695f1"
+  },
+  {
+    "module": "fx",
+    "version": 3,
+    "name": "grant_tenancy",
+    "sha256": "95861672481c7ebafdb4883ec423bc85ef39f6bb8086a2ae2c43ce5a13009059"
+  },
+  {
+    "module": "fx",
+    "version": 4,
+    "name": "drop_conc_active",
+    "sha256": "80470cd76894db53febdadfafc64bf9857fbcb537953f3e63d64b0349b989a4e"
+  },
+  {
+    "module": "execa",
+    "version": 1,
+    "name": "command_results",
+    "sha256": "ff40259ac3f82eeef24f82f4ffc4e18504964bd0c9bd39494a967886ecf80d7f"
+  },
+  {
+    "module": "execa",
+    "version": 2,
+    "name": "job_intake",
+    "sha256": "b42c72fe83531c4f539f3cdad0ab8496838d41684dfb5eb9b0eb9cdbd793de42"
+  },
+  {
+    "module": "execa",
+    "version": 3,
+    "name": "exec_refs",
+    "sha256": "caf1a5019d5a670276a161971fd5fc9d6a250d47f5eaf1fa1e98a1850dd844c8"
+  },
+  {
+    "module": "execa",
+    "version": 4,
+    "name": "def_fp",
+    "sha256": "fa1ad9af50af180320a1f5a7b663eff79984184c265dd2bd2ca987a2804f47e0"
+  },
+  {
+    "module": "execa",
+    "version": 5,
+    "name": "input_shapes",
+    "sha256": "ee31aad604f6b9eb150f6853ba53ba82030c8f55b0467c69ba106e9df7be4d54"
+  },
+  {
+    "module": "execa",
+    "version": 6,
+    "name": "drop_intake_status",
+    "sha256": "fc8abb60368bda981b2e308910e65ae9fd4c7875e598457a85f21a0bbe891cad"
+  },
+  {
+    "module": "execb",
+    "version": 1,
+    "name": "step_markers",
+    "sha256": "3e297e7edbf6fbe40647065799e9450563a7eaf3621eecd15f682744bd1b64e2"
+  },
+  {
+    "module": "execb",
+    "version": 2,
+    "name": "delivery",
+    "sha256": "6cb7903426ce9c781699288053f8b384467aa2189ec84cf731a8306b5a9e725b"
+  },
+  {
+    "module": "execb",
+    "version": 3,
+    "name": "adoptions",
+    "sha256": "6717178b9a9e9deaf57d0ddcd32592197911a5b18d3bf8170c14d49b8982b098"
+  },
+  {
+    "module": "execb",
+    "version": 4,
+    "name": "expiries",
+    "sha256": "41ed43f7a87e2cd04fde3f3274770adb9d0c43628ad96e23378c68dc45268712"
+  },
+  {
+    "module": "execb",
+    "version": 5,
+    "name": "approval_enforce",
+    "sha256": "a13403736290f72d23b3015f8b3f0cf91090e7bbc2332f89c62311bdc43ff6fc"
+  },
+  {
+    "module": "execb",
+    "version": 6,
+    "name": "marker_shapes",
+    "sha256": "b1f18022b4214e086a26813713ce62032a654a5c6ba6afcaccbe1a2c04669af0"
+  }
+]

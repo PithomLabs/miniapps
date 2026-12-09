@@ -1,0 +1,92 @@
+package evidence
+
+import (
+	"context"
+	"embed"
+	"fmt"
+	"sort"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+//go:embed migrations/*.up.sql
+var migrationFS embed.FS
+
+// migrateLockKey serializes evidence first boot: first 8 bytes of
+// sha256("miniapp-t1/evidence/migrate/v1") as big-endian int64.
+// Frozen forever — every host process contends on the same key.
+const migrateLockKey int64 = -24813819798620541
+
+// migrationsTable tracks applied versions. Installs into the
+// APPLICATION database, prefixed to never collide with other
+// version tables.
+const migrationsTable = "evidence_schema_migrations"
+
+// MigrateUp applies pending evidence migrations over pool. Call it
+// from the host app's migrate path (never auto-migrate at worker
+// start). Idempotent; safe for concurrent boot (single-flights on
+// an advisory lock). Returns versions applied this run, in order.
+func MigrateUp(ctx context.Context, pool *pgxpool.Pool) (applied []string, err error) {
+	if pool == nil {
+		return nil, fmt.Errorf("evidence: migrate pool required")
+	}
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("evidence: migrate acquire: %w", err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, migrateLockKey); err != nil {
+		return nil, fmt.Errorf("evidence: migrate lock: %w", err)
+	}
+	defer func() {
+		// The lock MUST release: pooled sessions outlive this call.
+		_, uerr := conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, migrateLockKey)
+		if uerr != nil && err == nil {
+			err = fmt.Errorf("evidence: migrate unlock: %w", uerr)
+		}
+	}()
+	if _, err := conn.Exec(ctx,
+		`CREATE TABLE IF NOT EXISTS `+migrationsTable+` (version TEXT PRIMARY KEY)`); err != nil {
+		return nil, fmt.Errorf("evidence: migrate version table: %w", err)
+	}
+	entries, err := migrationFS.ReadDir("migrations")
+	if err != nil {
+		return nil, fmt.Errorf("evidence: migrate read embedded: %w", err)
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		var done bool
+		if err := conn.QueryRow(ctx,
+			`SELECT true FROM `+migrationsTable+` WHERE version = $1`, name).Scan(&done); err == nil && done {
+			continue
+		}
+		sql, err := migrationFS.ReadFile("migrations/" + name)
+		if err != nil {
+			return applied, fmt.Errorf("evidence: migrate read %s: %w", name, err)
+		}
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			return applied, fmt.Errorf("evidence: migrate begin: %w", err)
+		}
+		if _, err := tx.Exec(ctx, string(sql)); err != nil {
+			_ = tx.Rollback(ctx)
+			return applied, fmt.Errorf("evidence: migrate %s: %w", name, err)
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO `+migrationsTable+` (version) VALUES ($1)`, name); err != nil {
+			_ = tx.Rollback(ctx)
+			return applied, fmt.Errorf("evidence: migrate record %s: %w", name, err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return applied, fmt.Errorf("evidence: migrate commit %s: %w", name, err)
+		}
+		applied = append(applied, name)
+	}
+	return applied, nil
+}

@@ -1,0 +1,79 @@
+# Mom-n-Pop estimator/host Miniapp tasks (moved from Studio P1-later D-P1-08).
+# Miniapp-owned Postgres only — never Studio Neon. DSNs come from the
+# caller's environment or 0600 files and are never logged.
+# Provenance: Studio Taskfile.mompop.yml @ 08ccb9c + lane Taskfile.yml
+# bodies (env/check/db:up/db:down intentionally dropped — see D-P1-06).
+version: "3"
+
+vars:
+  ESTDIR: mom_n_pop
+  HOSTDIR: mom-n-pop/host
+
+tasks:
+  build:
+    desc: Standalone estimator build (independence criterion 1)
+    dir: "{{.ESTDIR}}/estimator"
+    cmds:
+      - go build -o /tmp/estimator-pro .
+
+  test:
+    desc: Hermetic lane suite - race, vet, gofmt (DB legs skip without DSN)
+    dir: "{{.ESTDIR}}"
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label mompop --expect-pass 103 --expect-skip 15 --expect-pkskip 0
+
+  test:db:
+    desc: Lane suites against Miniapp-owned Postgres (ESTIMATOR_TEST_DATABASE_URL)
+    dir: "{{.ESTDIR}}"
+    cmds:
+      - test -n "$ESTIMATOR_TEST_DATABASE_URL"
+      - go test ./estimator/persist/ ./estimator/approval/ ./estimator/ -count=1 -v
+
+  indep:probe:
+    desc: Independence battery (owner-terminal; needs ESTIMATOR_DATABASE_URL)
+    cmds:
+      - ./scripts/mompop/indep-probe.sh
+
+  export:
+    desc: Vendored release artifact to DST (default /tmp/mompop-export) + offline proof
+    cmds:
+      - ./scripts/mompop/export.sh '{{.DST | default "/tmp/mompop-export"}}'
+
+  neon:bind:
+    desc: One-time S5 handoff — prompt (hidden) for the estimator Neon DSN into a 0600 file (FORCE=1 overwrites)
+    cmds:
+      - ./scripts/mompop/neon-bind.sh estimator
+
+  test:db:neon:
+    desc: R3-NEON estimator leg on Miniapp-owned Neon (DSN from neon:bind file; versioned transcript) — OWNER TERMINAL ONLY
+    cmds:
+      - ./scripts/mompop/neon-test-db.sh
+
+  indep:probe:neon:
+    desc: R4-PROBE re-export + independence battery on Miniapp-owned Neon (versioned transcript) — OWNER TERMINAL ONLY
+    cmds:
+      - ./scripts/mompop/neon-probe.sh
+
+  host:test:
+    desc: v3 mom-n-pop executor host suite incl. -race on disposable Docker PG18 (reaped after)
+    cmds:
+      - ./scripts/runtime/test-db.sh mom-n-pop/host TEST_MOM_DATABASE_URL
+
+  spec:
+    desc: Rebuild + strict-validate estimator miniappspec.json via the specbuild tool module
+    dir: mom_n_pop_specbuild
+    cmds:
+      - go run . --app estimator --dir ../mom_n_pop/spec
+      - python3 -c "import json; print(json.load(open('../mom_n_pop/spec/estimator-provenance.json'))['spec_digest_sha256'])"
+
+  demo:
+    desc: End-to-end sample price + show (needs ESTIMATOR_DATABASE_URL from any provisioned Postgres)
+    dir: "{{.ESTDIR}}/estimator"
+    cmds:
+      - test -n "$ESTIMATOR_DATABASE_URL"
+      - go build -o /tmp/estimator-pro .
+      - echo '{"address":"123 Main St","type":"residential_commercial","sqft":2500,"add_ons":["pet_trauma","surface_defense"]}' > /tmp/demo-prop.json
+      - /tmp/estimator-pro price --request /tmp/demo-prop.json --key demo-001
+      - /tmp/estimator-pro show --key demo-001

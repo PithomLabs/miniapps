@@ -31,8 +31,16 @@ while IFS= read -r g; do
   d="${g#./}"; d="${d%/go.mod}"; [ "$d" = "go.mod" ] && d="."
   [ "$d" = "." ] && continue
   case "$d" in */third_party/*) continue ;; esac
-  grep -qE "^$d " "$ALLOW" || { echo "structure: unblessed nested module: $d"; fail=1; }
+  grep -qE "^$d( |$)" "$ALLOW" || { echo "structure: unblessed nested module: $d"; fail=1; }
 done < <(cd "$ROOT" && find . -name go.mod -not -path './.git/*')
+
+# Mirror dirs must never be empty in the tree: git tracks no empty dirs,
+# so an empty mirror dir silently vanishes from commits while local
+# drift still passes (worktree-vs-committed skew). Upstream dirs holding
+# only excluded files carry a .gitmirror-keep placeholder instead.
+while IFS= read -r e; do
+  echo "structure: empty mirror dir (add .gitmirror-keep or refresh): $e"; fail=1
+done < <(cd "$ROOT" && find . -path '*/third_party/*' -type d -empty -not -path './.git/*')
 
 [ "$fail" -eq 0 ] && echo "structure-check: PASS" || echo "structure-check: FAIL"
 exit "$fail"
