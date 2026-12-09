@@ -120,7 +120,7 @@ Product scorecard (§18.1) + framework scorecard (§18.2); machine-readable proo
 - **R5 — Scope magnitude.** P0–P13 plus a new Studio networking capability is large. Mitigations are structural: amendment/matrix gates, dependency-ordered phases, fallback provider, per-phase evidence. No phase starts until its gate predecessors are green.
 - **OQ1.** Owner confirmation of budget-authority placement (P0-7).
 - **OQ2.** mTLS issuer/rotation + CI provider naming (P0-6).
-- **OQ3.** Sibling `distance-agent-2b-ui/` is empty: confirm whether 2b/UI implementation planning stays in this plan or splits there (if split, P3/P4/P6/P7 units move with gates intact).
+- **OQ3.** Sibling `distance-agent-2b-ui/` is empty: confirm whether 2b/UI implementation planning stays in this plan or splits there (if split, P3/P4/P6/P7 units move with gates intact). **RULING 2026-12-09 (R-0, ADR-0002): implementation placement is decided — the canonical tree is `distance/` (2a → `distance/agent/`, 2b → `distance/core/` + `distance/db/`, UI → `distance/ui/`, contracts → `distance/core/runtime/v1/`); no relocation. The *planning-split* half of OQ3 keeps its consolidated default (planning stays in `distance-agent-2a/plans/`) unless separately decided.
 - **OQ4.** Calendar/CRM providers stay fake/generic-webhook until owner names live providers (§20); revenue stays synthetic until a live provider is approved.
 
 ## Execution rules and boundaries
