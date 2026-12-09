@@ -14,6 +14,9 @@
 //     (confirmed ⇒ skip Confirm), never blind re-Confirm.
 //   - Cancel releases held/confirmed/expired holds by key; unknown
 //     keys refuse (ErrUnknownHold).
+//   - Inspect reports the slot held under a key WITHOUT mutating
+//     (read-only ambiguity recovery); foreign/unknown/empty keys
+//     refuse (ErrUnknownHold).
 //
 // Live calendar providers must document the same per-operation
 // guarantees before integration; post-fence-check adoption races are

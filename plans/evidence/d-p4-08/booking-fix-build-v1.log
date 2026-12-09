@@ -1,0 +1,6 @@
+=== cmd: task test:build (booking fix)
+=== base: c1fc4b2 distance/p4-core-durability (uncommitted booking fix)
+=== date: 2026-12-09T10:22:38Z
+task: [test:build] ./scripts/ci/test-all.sh build
+test-all(build): PASS
+=== exit: 0

@@ -26,4 +26,10 @@ type Calendar interface {
 	Hold(resource string, start time.Time, contactRef, key string) (CalSlot, error)
 	Confirm(resource string, start time.Time, contactRef, key string) (CalSlot, error)
 	Cancel(resource string, start time.Time, key string) error
+	// Inspect reports the slot held under key WITHOUT mutating
+	// provider state (read-only observation for ambiguity
+	// recovery). Foreign or unknown keys error; callers treat any
+	// error as unobserved (UNKNOWN), never as proof the provider
+	// did not apply.
+	Inspect(resource string, start time.Time, key string) (CalSlot, error)
 }

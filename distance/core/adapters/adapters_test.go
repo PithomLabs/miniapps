@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -11,10 +12,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
+	"github.com/PithomLabs/miniapps/distance/core/jobs"
+	"github.com/PithomLabs/miniapps/distance/core/reconcile"
+	"github.com/PithomLabs/miniapps/distance/core/worker"
 	"github.com/PithomLabs/miniapps/distance/db"
 	"github.com/PithomLabs/miniapps/distance/db/store"
 	"github.com/PithomLabs/miniapps/distance/fakes/calendar"
 	"github.com/jackc/pgx/v5/pgxpool"
+	riverqueue "github.com/riverqueue/river"
 )
 
 var (
@@ -71,6 +78,11 @@ func (c calSeam) Confirm(resource string, start time.Time, contactRef, key strin
 
 func (c calSeam) Cancel(resource string, start time.Time, key string) error {
 	return c.f.Cancel(resource, start, key)
+}
+
+func (c calSeam) Inspect(resource string, start time.Time, key string) (CalSlot, error) {
+	s, err := c.f.Inspect(resource, start, key)
+	return CalSlot{Resource: s.Resource, Start: s.Start, State: s.State}, err
 }
 
 // TestCalendarSeamVocabulary pins the seam vocabulary to the P2
@@ -168,6 +180,342 @@ func TestBookingConfirmCrashConverges(t *testing.T) {
 	if err != nil || got.Status != store.BookingConfirmed || got.ProviderRef == "" {
 		t.Fatalf("booking: %+v %v", got, err)
 	}
+}
+
+// probeCal wraps a Calendar with fault injection + a Cancel counter.
+// loseResponse: the first delegated Confirm commits, then reports a
+// lost response (transport-style error). inspectFault: Inspect fails
+// while set (transient observation outage). reenter: invoked inside
+// the first Confirm before delegating (deterministic overlap without
+// goroutines). Every Cancel is counted (must stay zero on all
+// ambiguity paths).
+type probeCal struct {
+	Calendar
+	cancels      atomic.Int64
+	confirms     atomic.Int64
+	loseResponse atomic.Bool
+	inspectFault atomic.Bool
+	reenter      func()
+}
+
+var _ Calendar = (*probeCal)(nil)
+
+func (c *probeCal) Confirm(resource string, start time.Time, contactRef, key string) (CalSlot, error) {
+	if c.confirms.Add(1) == 1 && c.reenter != nil {
+		c.reenter()
+	}
+	s, err := c.Calendar.Confirm(resource, start, contactRef, key)
+	if err == nil && c.loseResponse.CompareAndSwap(true, false) {
+		return CalSlot{}, errors.New("probe: confirm response lost")
+	}
+	return s, err
+}
+
+func (c *probeCal) Cancel(resource string, start time.Time, key string) error {
+	c.cancels.Add(1)
+	return c.Calendar.Cancel(resource, start, key)
+}
+
+func (c *probeCal) Inspect(resource string, start time.Time, key string) (CalSlot, error) {
+	if c.inspectFault.Load() {
+		return CalSlot{}, errors.New("probe: observation unavailable")
+	}
+	return c.Calendar.Inspect(resource, start, key)
+}
+
+// TestBookingLostConfirmConvergesViaObservation: the provider commits
+// the confirmation but the response is lost. The executor observes
+// (read-only) instead of assuming failure: the committed slot is
+// found, so it converges done — with no cancel (cancelling would
+// undo the confirmed booking) and no false terminal failure. A
+// replay then converges identically without re-confirming.
+func TestBookingLostConfirmConvergesViaObservation(t *testing.T) {
+	p := testPool(t)
+	s := store.New(p)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	tn, cv := fixtureConv(t, s)
+	slot := time.Now().UTC().Truncate(time.Second).Add(48 * time.Hour)
+	bk, err := s.CreateBooking(ctx, tn, mk(t, "bk"), cv, "room-"+mk(t, "r"),
+		slot, slot.Add(time.Hour), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := mk(t, "key")
+	ef, err := s.CreateEffect(ctx, tn, mk(t, "ef"), cv, "book", key, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AttachEffectSubject(ctx, tn, ef.ID, "booking", bk.ID); err != nil {
+		t.Fatal(err)
+	}
+	ef, err = s.GetEffect(ctx, tn, ef.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cal := &calendar.Fake{}
+	cal.Seed(bk.Resource, []time.Time{slot}, time.Hour)
+	probe := &probeCal{Calendar: calSeam{cal}}
+	probe.loseResponse.Store(true)
+	ex := &BookingExecutor{Store: s, Cal: probe}
+	out, err := ex.Execute(ctx, tn, ef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Status != store.EffectDone {
+		t.Fatalf("lost confirm: %+v (observation must converge done)", out)
+	}
+	if probe.cancels.Load() != 0 {
+		t.Fatalf("cancels: %d (must never cancel around ambiguity)", probe.cancels.Load())
+	}
+	got, err := s.GetBooking(ctx, tn, bk.ID)
+	if err != nil || got.Status != store.BookingConfirmed || got.ProviderRef == "" {
+		t.Fatalf("booking: %+v %v", got, err)
+	}
+	// Replay converges identically: no re-confirm, no cancel.
+	out2, err := ex.Execute(ctx, tn, ef)
+	if err != nil || out2.Status != store.EffectDone || out2.OutcomeRef != out.OutcomeRef {
+		t.Fatalf("replay: %+v %v (must converge same ref)", out2, err)
+	}
+	if probe.cancels.Load() != 0 {
+		t.Fatalf("cancels after replay: %d", probe.cancels.Load())
+	}
+}
+
+// TestBookingUnobservableConfirmStaysUnknown: confirmation fails AND
+// provider state cannot be observed (transient observation outage).
+// This is genuine ambiguity: the executor must report UNKNOWN (never
+// a terminal failure — the provider may have committed) and must NOT
+// cancel. The booking row stays untouched for reconciliation.
+func TestBookingUnobservableConfirmStaysUnknown(t *testing.T) {
+	p := testPool(t)
+	s := store.New(p)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	tn, cv := fixtureConv(t, s)
+	slot := time.Now().UTC().Truncate(time.Second).Add(48 * time.Hour)
+	bk, err := s.CreateBooking(ctx, tn, mk(t, "bk"), cv, "room-"+mk(t, "r"),
+		slot, slot.Add(time.Hour), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := mk(t, "key")
+	ef, err := s.CreateEffect(ctx, tn, mk(t, "ef"), cv, "book", key, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AttachEffectSubject(ctx, tn, ef.ID, "booking", bk.ID); err != nil {
+		t.Fatal(err)
+	}
+	ef, err = s.GetEffect(ctx, tn, ef.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cal := &calendar.Fake{}
+	cal.Seed(bk.Resource, []time.Time{slot}, time.Hour)
+	probe := &probeCal{Calendar: calSeam{cal}}
+	probe.loseResponse.Store(true)
+	probe.inspectFault.Store(true)
+	ex := &BookingExecutor{Store: s, Cal: probe}
+	out, err := ex.Execute(ctx, tn, ef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Status != store.EffectUnknown {
+		t.Fatalf("unobservable confirm: %+v (must be UNKNOWN, never terminal)", out)
+	}
+	if probe.cancels.Load() != 0 {
+		t.Fatalf("cancels: %d (must never cancel on ambiguity)", probe.cancels.Load())
+	}
+	got, err := s.GetBooking(ctx, tn, bk.ID)
+	if err != nil || got.Status == store.BookingConfirmed {
+		t.Fatalf("booking row moved on ambiguity: %+v %v", got, err)
+	}
+}
+
+// TestBookingConcurrentConfirmConverges: two overlapping executions
+// sharing one idempotency key (duplicate delivery). The loser's
+// Confirm hits the winner's confirmation; it must converge to the
+// SAME done outcome — never cancel the winner's booking, never fail.
+// Overlap is deterministic via re-entrant Confirm (no goroutines,
+// no timing).
+func TestBookingConcurrentConfirmConverges(t *testing.T) {
+	p := testPool(t)
+	s := store.New(p)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	tn, cv := fixtureConv(t, s)
+	slot := time.Now().UTC().Truncate(time.Second).Add(48 * time.Hour)
+	bk, err := s.CreateBooking(ctx, tn, mk(t, "bk"), cv, "room-"+mk(t, "r"),
+		slot, slot.Add(time.Hour), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := mk(t, "key")
+	ef, err := s.CreateEffect(ctx, tn, mk(t, "ef"), cv, "book", key, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AttachEffectSubject(ctx, tn, ef.ID, "booking", bk.ID); err != nil {
+		t.Fatal(err)
+	}
+	ef, err = s.GetEffect(ctx, tn, ef.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cal := &calendar.Fake{}
+	cal.Seed(bk.Resource, []time.Time{slot}, time.Hour)
+	probe := &probeCal{Calendar: calSeam{cal}}
+	ex := &BookingExecutor{Store: s, Cal: probe}
+	var inner worker.ExecOutcome
+	var innerErr error
+	probe.reenter = func() {
+		inner, innerErr = ex.Execute(ctx, tn, ef)
+	}
+	outer, err := ex.Execute(ctx, tn, ef)
+	if err != nil || innerErr != nil {
+		t.Fatalf("outer=%v inner=%v", err, innerErr)
+	}
+	if outer.Status != store.EffectDone || inner.Status != store.EffectDone {
+		t.Fatalf("outer=%+v inner=%+v (both must converge done)", outer, inner)
+	}
+	if outer.OutcomeRef != inner.OutcomeRef {
+		t.Fatalf("refs diverged: %q vs %q", outer.OutcomeRef, inner.OutcomeRef)
+	}
+	if probe.cancels.Load() != 0 {
+		t.Fatalf("cancels: %d (loser must never cancel the winner)", probe.cancels.Load())
+	}
+	if probe.confirms.Load() != 2 {
+		t.Fatalf("confirm attempts: %d (want exactly 2: winner + loser)", probe.confirms.Load())
+	}
+	got, _ := s.GetBooking(ctx, tn, bk.ID)
+	if got.Status != store.BookingConfirmed {
+		t.Fatalf("booking: %+v", got)
+	}
+}
+
+// TestBookingUnknownReconcilesViaObservation: confirmation is lost AND
+// executor-side observation is transiently out, so the executor
+// reports UNKNOWN without cancelling. The REAL reconcile engine then
+// observes (outage over) through a calendar-observing test Provider,
+// finds the committed slot, and the worker applies done. The booking
+// row converges via executor replay (mechanism demonstrated below).
+// RESIDUAL R-BOOK-ROW: no production trigger re-drives the executor
+// after a reconciled terminal today — that wiring
+// (reconcile-driven replay or v3's engine-owned lifecycle) is future
+// work, explicitly not smuggled in here. This test pins the current
+// boundary: effect done, row pending until replayed.
+func TestBookingUnknownReconcilesViaObservation(t *testing.T) {
+	p := testPool(t)
+	s := store.New(p)
+	ctx, cancel := ctxTest()
+	defer cancel()
+	tn, cv := fixtureConv(t, s)
+	slot := time.Now().UTC().Truncate(time.Second).Add(48 * time.Hour)
+	bk, err := s.CreateBooking(ctx, tn, mk(t, "bk"), cv, "room-"+mk(t, "r"),
+		slot, slot.Add(time.Hour), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := mk(t, "key")
+	ef, err := s.CreateEffect(ctx, tn, mk(t, "ef"), cv, "book", key, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AttachEffectSubject(ctx, tn, ef.ID, "booking", bk.ID); err != nil {
+		t.Fatal(err)
+	}
+	ef, err = s.GetEffect(ctx, tn, ef.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cal := &calendar.Fake{}
+	cal.Seed(bk.Resource, []time.Time{slot}, time.Hour)
+	probe := &probeCal{Calendar: calSeam{cal}}
+	probe.loseResponse.Store(true)
+	probe.inspectFault.Store(true)
+	ex := &BookingExecutor{Store: s, Cal: probe}
+	out, err := ex.Execute(ctx, tn, ef)
+	if err != nil || out.Status != store.EffectUnknown {
+		t.Fatalf("unobservable confirm: %+v %v (must be UNKNOWN)", out, err)
+	}
+	if probe.cancels.Load() != 0 {
+		t.Fatalf("cancels: %d (must never cancel on ambiguity)", probe.cancels.Load())
+	}
+	if err := s.SetEffectOutcome(ctx, tn, ef.ID, store.EffectUnknown, out.OutcomeRef); err != nil {
+		t.Fatal(err)
+	}
+	probe.inspectFault.Store(false) // outage over: reconcile can observe
+
+	eng := &reconcile.Reconciler{Store: s, Claims: idempotency.NewMemory(),
+		Provider: &calObserveProvider{cal: cal, resource: bk.Resource, slot: slot, holder: bk.ConversationID}}
+	rw := &worker.ReconcileWorker{Deps: &worker.Deps{Store: s, Reconciler: eng}}
+	job := &riverqueue.Job[jobs.ReconcileArgs]{Args: jobs.ReconcileArgs{
+		TenantArgs:  &t1river.TenantArgs{TenantID: tn},
+		SubjectType: jobs.SubjectEffect, SubjectID: ef.ID,
+	}}
+	if err := rw.Work(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	// Observation found the committed slot: effect done, no cancel.
+	got, err := s.GetEffect(ctx, tn, ef.ID)
+	if err != nil || got.Status != store.EffectDone {
+		t.Fatalf("reconciled effect: %+v %v (want done)", got, err)
+	}
+	if probe.cancels.Load() != 0 {
+		t.Fatalf("cancels: %d", probe.cancels.Load())
+	}
+	rec, err := s.LatestReconcile(ctx, tn, "effect", ef.ID)
+	if err != nil || rec.EvidenceType != store.ReconcileApplied {
+		t.Fatalf("record: %+v %v", rec, err)
+	}
+	// Residual R-BOOK-ROW pinned: the generic worker applies the
+	// effect row only; the booking row converges on executor replay
+	// (mechanism below), whose production trigger is future work.
+	gotBk, _ := s.GetBooking(ctx, tn, bk.ID)
+	if gotBk.Status == store.BookingConfirmed {
+		t.Fatal("booking row confirmed without replay (residual changed — update this test deliberately)")
+	}
+	out2, err := ex.Execute(ctx, tn, ef)
+	if err != nil || out2.Status != store.EffectDone {
+		t.Fatalf("replay: %+v %v", out2, err)
+	}
+	gotBk, _ = s.GetBooking(ctx, tn, bk.ID)
+	if gotBk.Status != store.BookingConfirmed {
+		t.Fatalf("booking after replay: %+v", gotBk)
+	}
+}
+
+// calObserveProvider is a calendar-observing reconcile Provider for
+// tests: it answers from the fake's committed slot state (read-only)
+// instead of scripts. Applied-path only — other evidence branches
+// belong to the engine's own suite.
+type calObserveProvider struct {
+	cal      *calendar.Fake
+	resource string
+	slot     time.Time
+	holder   string
+}
+
+func (c *calObserveProvider) Name() string { return "cal-observe" }
+
+func (c *calObserveProvider) Capabilities() idempotency.IdempotencyKeys {
+	return idempotency.IdempotencyNone
+}
+
+func (c *calObserveProvider) Query(_ context.Context, q reconcile.Query) (reconcile.Transcript, error) {
+	// Converging Hold under our own key+holder: pure observation
+	// when the slot is already decided (the probe drives only the
+	// applied case; absent-path branches are engine-suite territory).
+	s, err := c.cal.Hold(c.resource, c.slot, c.holder, q.Params["idempotency_key"])
+	if err != nil {
+		return reconcile.Transcript{}, errors.New("cal-observe: no slot state")
+	}
+	if s.State == calendar.StateConfirmed {
+		return reconcile.Transcript{Raw: `{"observed":"confirmed"}`,
+			Applied: true, Ref: "slot-confirmed"}, nil
+	}
+	return reconcile.Transcript{}, errors.New("cal-observe: slot not confirmed")
 }
 
 func TestBookingHoldConfirm(t *testing.T) {

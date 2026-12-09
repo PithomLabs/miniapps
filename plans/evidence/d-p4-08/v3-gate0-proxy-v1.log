@@ -1,0 +1,23 @@
+=== live-proxy proof: fresh GOMODCACHE fetch of sdk v0.1.3 + runtime v0.1.4 ===
+=== date: 2026-12-09T10:15:37Z
+download exit: 0
+/tmp/proxycache2/cache/download/github.com/!pithom!labs/miniapp-studio/runtime/@v/:
+list
+v0.1.4.info
+v0.1.4.lock
+v0.1.4.mod
+v0.1.4.zip
+v0.1.4.ziphash
+
+/tmp/proxycache2/cache/download/github.com/!pithom!labs/miniapp-studio/sdk/@v/:
+list
+v0.1.3.info
+v0.1.3.lock
+v0.1.3.mod
+v0.1.3.zip
+v0.1.3.ziphash
+--- sha256 fresh-proxy vs main cache ---
+cca647bd1acc31842362a906d5cfabf849f6e70c85f5b174f9e5e64ba928117f  /tmp/proxycache2/cache/download/github.com/!pithom!labs/miniapp-studio/sdk/@v/v0.1.3.zip
+cca647bd1acc31842362a906d5cfabf849f6e70c85f5b174f9e5e64ba928117f  /home/chaschel/go/pkg/mod/cache/download/github.com/!pithom!labs/miniapp-studio/sdk/@v/v0.1.3.zip
+ce0b91333007b726d1dfe090fd70a21d867ced777f0b5b4ed3bbd5093c3041ae  /tmp/proxycache2/cache/download/github.com/!pithom!labs/miniapp-studio/runtime/@v/v0.1.4.zip
+ce0b91333007b726d1dfe090fd70a21d867ced777f0b5b4ed3bbd5093c3041ae  /home/chaschel/go/pkg/mod/cache/download/github.com/!pithom!labs/miniapp-studio/runtime/@v/v0.1.4.zip

@@ -121,6 +121,31 @@ checkout before push:
 Proof: `plans/evidence/d-p4-08/remediation-proof.json` (+
 `remediation-*.log` transcripts, incl. base-checkout red evidence).
 
+## Review-followup round (booking confirmation fencing + Gate 0 wording)
+
+Owner review (recorded in chat; GitHub rejected the formal
+REQUEST_CHANGES with HTTP 403, review list empty) required, before
+merge: (1) Gate 0 described accurately as cache-backed (PR CI does
+not independently prove fresh sdk/runtime proxy downloads) —
+corrected, and live-proxy availability then proven directly via
+fresh-cache fetch with matching sha256
+(`v3-gate0-proxy-v1.log`); (2) the booking Confirm-error path must
+observe instead of blind-cancel — fixed.
+
+| Work item / behavior | Owner | Destination path | Shared contract/API | Prohibited dependencies | Acceptance tests |
+|---|---|---|---|---|---|
+| Observe-don't-cancel Confirm recovery | Role 2b | `distance/core/adapters/booking.go`, `calendar.go` | `worker.EffectExecutor` / `Calendar` seam (unchanged shape, one added read method) | Role 2a imports; fixture imports in production; second idempotency authority | `TestBookingLostConfirmConvergesViaObservation`, `TestBookingUnobservableConfirmStaysUnknown`, `TestBookingConcurrentConfirmConverges`, `TestBookingUnknownReconcilesViaObservation` |
+| Read-only slot observation | Test Fixture | `distance/fakes/calendar/fake.go`, `doc.go` | none (fixture-internal) | semantics change to existing ops | `TestInspectObservesWithoutMutating` |
+
+Fix: Confirm error → read-only `Inspect` → confirmed-under-key
+converges done, else `UNKNOWN` (`confirm-ambiguous`) for
+reconciliation; `Cancel` never fires on ambiguity (it remains only
+on row-expiry abandonment, preserved per the accepted D-P4-07
+decision). Full battery re-green, no weakened tests. Residual
+R-BOOK-ROW: no production trigger re-drives the executor after a
+reconciled terminal yet (replay mechanism proven; trigger is future
+work). Proof: `plans/evidence/d-p4-08/booking-fix-proof.json`.
+
 ## Residuals and deferred work
 
 - Refused-after-execution provider orphans need a future audit sweep.

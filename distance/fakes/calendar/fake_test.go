@@ -80,6 +80,43 @@ func TestConfirmAfterConfirmedRefuses(t *testing.T) {
 	}
 }
 
+// TestInspectObservesWithoutMutating pins the read-only observation
+// contract: own-key slots report their state (held AND confirmed),
+// foreign/unknown/empty keys refuse — and no call mutates anything.
+func TestInspectObservesWithoutMutating(t *testing.T) {
+	f := testFake()
+	if _, err := f.Hold("room-a", calBase, "c-1", "k-1"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := f.Inspect("room-a", calBase, "k-1")
+	if err != nil || s.State != StateHeld {
+		t.Fatalf("held inspect: %+v %v", s, err)
+	}
+	if _, err := f.Confirm("room-a", calBase, "c-1", "k-1"); err != nil {
+		t.Fatal(err)
+	}
+	s, err = f.Inspect("room-a", calBase, "k-1")
+	if err != nil || s.State != StateConfirmed {
+		t.Fatalf("confirmed inspect: %+v %v", s, err)
+	}
+	for _, key := range []string{"k-2", "", "k-1 "} {
+		if _, err := f.Inspect("room-a", calBase, key); !errors.Is(err, ErrUnknownHold) {
+			t.Fatalf("key %q: got %v (want ErrUnknownHold)", key, err)
+		}
+	}
+	if _, err := f.Inspect("room-a", calBase.Add(2*time.Hour), "k-1"); !errors.Is(err, ErrUnknownHold) {
+		t.Fatalf("unseeding slot: got %v (want ErrUnknownHold)", err)
+	}
+	// Observation mutated nothing: the confirmed hold releases
+	// exactly once, and a second release finds nothing.
+	if err := f.Cancel("room-a", calBase, "k-1"); err != nil {
+		t.Fatalf("cancel after inspect: %v", err)
+	}
+	if err := f.Cancel("room-a", calBase, "k-1"); !errors.Is(err, ErrUnknownHold) {
+		t.Fatalf("double release: got %v (want ErrUnknownHold)", err)
+	}
+}
+
 func TestExpireSweep(t *testing.T) {
 	now := calBase
 	f := &Fake{Now: func() time.Time { return now }}

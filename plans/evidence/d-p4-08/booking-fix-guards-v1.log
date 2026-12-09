@@ -1,0 +1,13 @@
+=== cmds: evidence + guards + secrets (booking fix)
+=== base: c1fc4b2 distance/p4-core-durability (uncommitted booking fix)
+=== date: 2026-12-09T10:24:36Z
+task: [evidence:collect] python3 scripts/ci/tracker-check.py
+tracker:check PASS (36 cards)
+task: [evidence:collect] ./scripts/ci/structure-check.sh
+structure-check: PASS
+evidence exit: 0
+role-guard: PASS
+dsn-guard: PASS
+spec-guard: PASS
+vendor-drift: PASS
+secret-scan: clean

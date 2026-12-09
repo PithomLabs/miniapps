@@ -67,8 +67,22 @@ func (e *BookingExecutor) Execute(ctx context.Context, tenant string, ef *store.
 	// blind re-Confirm.
 	if slot.State != StateConfirmed {
 		if _, err := e.Cal.Confirm(bk.Resource, bk.SlotStart, bk.ConversationID, ef.IdempotencyKey); err != nil {
-			_ = e.Cal.Cancel(bk.Resource, bk.SlotStart, ef.IdempotencyKey)
-			return fail(fmt.Sprintf("provider-confirm-refused:%v", err))
+			// Confirmation outcome unknown: the provider may have
+			// committed though the response was lost (timeout,
+			// crash, or a concurrent confirm under our key).
+			// Observe (read-only) instead of assuming failure:
+			// confirmed under our key converges done; anything
+			// else stays UNKNOWN for provider-state
+			// reconciliation. NEVER blind-cancel here — cancelling
+			// would release a booking that may already be
+			// confirmed. Cancel happens only with authoritative
+			// non-application evidence (row-expiry abandonment
+			// above, per the accepted D-P4-07 expiry decision).
+			if cur, oerr := e.Cal.Inspect(bk.Resource, bk.SlotStart, ef.IdempotencyKey); oerr == nil && cur.State == StateConfirmed {
+				slot = cur
+			} else {
+				return worker.ExecOutcome{Status: store.EffectUnknown, OutcomeRef: "confirm-ambiguous"}, nil
+			}
 		}
 	}
 	ref := fmt.Sprintf("%s|%s|%s", slot.Resource, slot.Start.UTC().Format(time.RFC3339), ef.IdempotencyKey)
