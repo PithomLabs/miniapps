@@ -26,3 +26,6 @@ coverage*.html
 
 # POC demo state (container records, pids, logs — never committed)
 /.demo/
+
+# Fly live-proof state (bound markers, 0600 token staging — never committed)
+/.fly/

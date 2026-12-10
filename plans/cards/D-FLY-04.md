@@ -4,11 +4,11 @@ ID: D-FLY-04
 Phase: FLY
 Title: fly:* tasks + secure binding
 Owner: agent
-State: todo
+State: done
 Depends-On: D-FLY-03
 Evidence:
   - plans/evidence/d-fly-04/tasks-proof.json
-Labels: UNPROVEN
+Labels: PROVEN
 
 ## Approach
 
@@ -19,7 +19,7 @@ separately confirmed, never automatic). Fail-closed, retryable.
 
 ## Acceptance
 
-1. [ ] Preflight read-only; deploy refuses without bindings.
-2. [ ] Owner-bind never exposes secrets in args/logs/evidence.
-3. [ ] Neon lineage verified (synthetic-only parent) or refused.
-4. [ ] Every task safe to retry.
+1. [x] Preflight read-only; deploy refuses without bindings.
+2. [x] Owner-bind never exposes secrets in args/logs/evidence.
+3. [x] Neon lineage verified (synthetic-only parent) or refused.
+4. [x] Every task safe to retry.

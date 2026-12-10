@@ -59,7 +59,7 @@
 | D-FLY-01 | Hosted transport (proxy, remote client, waker) | done | plans/evidence/d-fly-01/transport-proof.json |
 | D-FLY-02 | Sprite listener, Service, Tasks hold | done | plans/evidence/d-fly-02/listener-proof.json |
 | D-FLY-03 | Dockerfile, entrypoint, fly.toml | done | plans/evidence/d-fly-03/packaging-proof.json |
-| D-FLY-04 | fly:* tasks + secure binding | todo | plans/evidence/d-fly-04/tasks-proof.json |
+| D-FLY-04 | fly:* tasks + secure binding | done | plans/evidence/d-fly-04/tasks-proof.json |
 | D-FLY-05 | Provision 1+1+1, deploy, verify paths | todo | plans/evidence/d-fly-05/deploy-proof.json |
 | D-FLY-06 | Browser-to-Sprite 12-step proof | todo | plans/evidence/d-fly-06/conversation-proof.json |
 | D-FLY-07 | Warm/cold wake + task-leak audit | todo | plans/evidence/d-fly-07/lifecycle-proof.json |

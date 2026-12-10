@@ -8,7 +8,8 @@ includes:
   db: ./Taskfile.db.yml
   agent: ./Taskfile.agent.yml
   demo: ./Taskfile.demo.yml
-# Later phases add: slack, fly, neon (live surfaces stay gated).
+  fly: ./Taskfile.fly.yml
+# Later phases add: slack, neon (live surfaces stay gated).
 
 tasks:
   default:

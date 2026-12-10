@@ -3,6 +3,8 @@
 //	dbctl up      apply pending SQL migrations + river tables + v3 runtime schema (idempotent)
 //	dbctl seed-demo  seed the POC demo identity (tenant/project/contact/conversation/ledger)
 //	dbctl status  print applied version, river presence, PG major (read-only)
+//	dbctl probe   print PG major + public table inventory (read-only, exit 0;
+//	              the owner-bind lineage check: a usable test branch is empty)
 //
 // DSN resolves as DISTANCE_DATABASE_URL (explicit wins) else ./.dev/dsn
 // (dev checkout default). DSN bytes never touch stdout (only the host).
@@ -41,8 +43,8 @@ func hostOf(dsn string) string {
 }
 
 func main() {
-	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "seed" && os.Args[1] != "seed-demo") {
-		fmt.Fprintln(os.Stderr, "usage: dbctl up|status|seed|seed-demo")
+	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "seed" && os.Args[1] != "seed-demo" && os.Args[1] != "probe") {
+		fmt.Fprintln(os.Stderr, "usage: dbctl up|status|seed|seed-demo|probe")
 		os.Exit(2)
 	}
 	dsn, err := resolveDSN()
@@ -67,6 +69,41 @@ func main() {
 		if pgMajor != "18" || applied != latest || !riverOK {
 			os.Exit(1)
 		}
+		return
+	}
+	if os.Args[1] == "probe" {
+		pool, err := pgxpool.New(ctx, dsn)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: pool:", err)
+			os.Exit(1)
+		}
+		defer pool.Close()
+		var num string
+		if err := pool.QueryRow(ctx, `SHOW server_version_num`).Scan(&num); err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: probe:", err)
+			os.Exit(1)
+		}
+		major := num
+		if len(num) >= 2 {
+			major = num[:2]
+		}
+		rows, err := pool.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: probe:", err)
+			os.Exit(1)
+		}
+		var tables []string
+		for rows.Next() {
+			var t string
+			if err := rows.Scan(&t); err != nil {
+				fmt.Fprintln(os.Stderr, "dbctl: probe:", err)
+				os.Exit(1)
+			}
+			tables = append(tables, t)
+		}
+		rows.Close()
+		// Names only, never row data (lineage evidence, not a dump).
+		fmt.Printf("host=%s pg=%s tables=%d list=%s\n", hostOf(dsn), major, len(tables), strings.Join(tables, ","))
 		return
 	}
 	if os.Args[1] == "seed" {

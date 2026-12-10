@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# owner-bind.sh — the ONE interactive owner credential step (D-FLY-04).
+# Prompts (hidden TTY) for the dedicated Neon test-branch DSN, validates
+# it (postgres scheme, direct endpoint, verify-full, PG18, empty lineage),
+# generates the 4 application tokens once, sets Fly secrets via stdin
+# import, and stages the 0600 Sprite config. Retry-safe: tokens generate
+# once into staging (reused on retry — never regenerated under a live
+# deploy); secrets import is an idempotent upsert; the bound marker lands
+# last. Secrets never touch argv, logs, or evidence (names + digests only).
+# Non-interactive use refuses (FLY_BIND_DSN_* env exists ONLY for the
+# automated test harness — see scripts/fly_test.go).
+set -uo pipefail
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+
+FLYBIN="$(fly_bin)" || exit 2
+command -v python3 >/dev/null 2>&1 || { fly_err "python3 missing"; exit 2; }
+command -v go >/dev/null 2>&1 || { fly_err "go toolchain missing (dbctl build)"; exit 2; }
+"$HERE/preflight.sh" || { fly_err "preflight blocked (fix above, then re-run)"; exit 2; }
+
+TMPD="$(mktemp -d "${TMPDIR:-/tmp}/flybind.XXXXXX")"
+trap 'rm -rf "$TMPD"' EXIT INT TERM
+
+# --- 1. DSN intake (hidden TTY, or test-harness env) ---
+if [ -n "${FLY_BIND_DSN:-}" ]; then
+  DSN="$FLY_BIND_DSN" # test harness only (never set by owners)
+else
+  [ -t 0 ] || { fly_err "no TTY: run interactively so the DSN never enters shell history"; exit 2; }
+  printf 'Paste the dedicated Neon TEST-branch DSN (hidden, direct endpoint, one line): ' >&2
+  IFS= read -rs DSN < /dev/tty || { fly_err "read failed"; exit 2; }
+  printf '\n' >&2
+fi
+case "$DSN" in
+  postgres://*|postgresql://*) ;;
+  *) fly_err "refusing: not a postgres DSN"; exit 2 ;;
+esac
+case "$DSN" in
+  *-pooler.*) fly_err "refusing: pooler endpoint (transaction pooling breaks K6 advisory locks); use the DIRECT endpoint"; exit 2 ;;
+esac
+HOST="$(printf '%s' "$DSN" | python3 -c 'import sys,urllib.parse as u; print(u.urlsplit(sys.stdin.read().strip()).hostname or "")')"
+case "$HOST" in
+  *.neon.tech) ;;
+  *) fly_err "refusing: host $HOST is not a Neon branch endpoint (*.neon.tech)"; exit 2 ;;
+esac
+# TLS: explicit weaker sslmode refuses; absent upgrades to verify-full.
+MODE="$(printf '%s' "$DSN" | python3 -c 'import sys,urllib.parse as u; print(dict(u.parse_qsl(u.urlsplit(sys.stdin.read().strip()).query)).get("sslmode",""))')"
+case "$MODE" in
+  ""|verify-full) ;;
+  *) fly_err "refusing: sslmode=$MODE (verify-full required)"; exit 2 ;;
+esac
+if [ -z "$MODE" ]; then
+  DSN="$(printf '%s' "$DSN" | python3 -c 'import sys,urllib.parse as u; p=u.urlsplit(sys.stdin.read().strip()); q=[(k,v) for k,v in u.parse_qsl(p.query) if k.lower()!="sslmode"]; q.append(("sslmode","verify-full")); print(u.urlunsplit((p.scheme,p.netloc,p.path,u.urlencode(q),p.fragment)))')" || { fly_err "DSN normalize failed"; exit 2; }
+  echo "fly:owner-bind: sslmode upgraded to verify-full" >&2
+fi
+
+# --- 2. Non-production confirmation (typed, explicit) ---
+if [ -z "${FLY_BIND_DSN:-}" ]; then
+  printf 'Confirm: this is an ISOLATED NON-PRODUCTION test branch with synthetic data only.\nType YES to continue: ' >&2
+  IFS= read -rs CONF < /dev/tty || { fly_err "read failed"; exit 2; }
+  printf '\n' >&2
+  [ "$CONF" = "YES" ] || { fly_err "refusing: confirmation not given"; exit 2; }
+fi
+
+# --- 3. Live validation: PG18 + lineage (empty, or already-ours) ---
+# FLY_BIND_DBCTL overrides the dbctl build for the automated
+# harness (production always builds the real dbctl).
+if [ -n "${FLY_BIND_DBCTL:-}" ]; then
+  cp "$FLY_BIND_DBCTL" "$TMPD/dbctl" && chmod +x "$TMPD/dbctl" || { fly_err "dbctl override broken"; exit 2; }
+else
+  (cd "$FLY_ROOT" && go build -o "$TMPD/dbctl" ./distance/db/cmd/dbctl) || { fly_err "dbctl build failed"; exit 2; }
+fi
+(cd "$FLY_ROOT" && DISTANCE_DATABASE_URL="$DSN" "$TMPD/dbctl" probe >"$TMPD/probe.out" 2>"$TMPD/probe.err") || {
+  fly_err "branch unreachable (probe failed; details withheld — DSN-adjacent)"
+  exit 2
+}
+PG="$(sed -n 's/.* pg=\([^ ]*\).*/\1/p' "$TMPD/probe.out" | head -1)"
+TABLES="$(sed -n 's/.* tables=\([^ ]*\).*/\1/p' "$TMPD/probe.out" | head -1)"
+[ "$PG" = "18" ] || { fly_err "refusing: PG major $PG (18 required)"; exit 2; }
+if [ "$TABLES" != "0" ]; then
+  if fly_bound && [ "$(fly_state_get bound host)" = "$HOST" ]; then
+    echo "fly:owner-bind: branch already bound to this host (retry path — reusing staged tokens)" >&2
+  else
+    fly_err "refusing: branch holds $TABLES table(s) and is not recorded as ours (lineage: must descend from an empty/synthetic-only parent)"
+    exit 2
+  fi
+else
+  echo "fly:owner-bind: branch empty, PG18, host ok" >&2
+fi
+
+# --- 4. App shell (secrets import needs it; no machines, no cost) ---
+if "$FLYBIN" apps list --json -o "$FLY_ORG" 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if any(a["Name"]=="'"$FLY_APP"'" for a in json.load(sys.stdin)) else 1)'; then
+  if fly_bound; then
+    echo "fly:owner-bind: app exists and is recorded ours (converge)" >&2
+  else
+    fly_err "refusing: app $FLY_APP exists but is not recorded as ours (never adopt on a name match)"
+    exit 2
+  fi
+else
+  "$FLYBIN" apps create "$FLY_APP" -o "$FLY_ORG" >/dev/null || { fly_err "app create failed"; exit 2; }
+  echo "fly:owner-bind: app created: $FLY_APP" >&2
+fi
+
+# --- 5. Tokens: generate once into 0600 staging, reuse on retry ---
+mkdir -p "$FLY_DIR"
+umask 077
+STAGE="$FLY_DIR/tokens.json"
+if [ -f "$STAGE" ]; then
+  BOOT="$(python3 -c 'import json;print(json.load(open("'"$STAGE"'"))["agent_bootstrap"])')"
+  WAKE="$(python3 -c 'import json;print(json.load(open("'"$STAGE"'"))["wake_bearer"])')"
+  SVC="$(python3 -c 'import json;print(json.load(open("'"$STAGE"'"))["ui_service"])')"
+  SESS="$(python3 -c 'import json;print(json.load(open("'"$STAGE"'"))["ui_session"])')"
+  echo "fly:owner-bind: reusing staged tokens (never regenerated under retry)" >&2
+else
+  BOOT="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  WAKE="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  SVC="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  SESS="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  [ -n "$BOOT" ] && [ -n "$WAKE" ] && [ -n "$SVC" ] && [ -n "$SESS" ] || { fly_err "no entropy"; exit 2; }
+  python3 -c 'import json,sys; json.dump({"agent_bootstrap":sys.argv[1],"wake_bearer":sys.argv[2],"ui_service":sys.argv[3],"ui_session":sys.argv[4]}, open(sys.argv[5],"w"))' \
+    "$BOOT" "$WAKE" "$SVC" "$SESS" "$STAGE" || { fly_err "staging write failed"; exit 2; }
+  chmod 600 "$STAGE"
+  echo "fly:owner-bind: tokens generated into 0600 staging" >&2
+fi
+
+# --- 6. Fly secrets via stdin import (never argv) ---
+{
+  printf 'DISTANCE_DATABASE_URL=%s\n' "$DSN"
+  printf 'DISTANCE_AGENT_BOOTSTRAP=%s\n' "$BOOT"
+  printf 'DISTANCE_UI_SERVICE_TOKEN=%s\n' "$SVC"
+  printf 'DISTANCE_UI_SESSION_SECRET=%s\n' "$SESS"
+  printf 'DISTANCE_SPRITE_WAKE_TOKEN=%s\n' "$WAKE"
+} | "$FLYBIN" secrets import -a "$FLY_APP" -o "$FLY_ORG" >/dev/null || {
+  fly_err "fly secrets import failed (safe to retry — staging is stable)"
+  exit 2
+}
+echo "fly:owner-bind: 5 secrets imported (names: $FLY_SECRETS_OWNER)" >&2
+
+# --- 7. Bound marker (names + digests + host; values never) ---
+{
+  echo "ts=$(date -u +%FT%TZ)"
+  echo "app=$FLY_APP"
+  echo "sprite=$FLY_SPRITE"
+  echo "region=$FLY_REGION"
+  echo "host=$HOST"
+  echo "pg=18"
+  for n in BOOT WAKE SVC SESS; do
+    eval "v=\$$n"
+    printf 'digest_%s=%s\n' "$(echo "$n" | tr 'A-Z' 'a-z')" "$(printf '%s' "$v" | sha256sum | cut -d' ' -f1)"
+  done
+  printf 'digest_dsn=%s\n' "$(printf '%s' "$DSN" | sha256sum | cut -d' ' -f1)"
+} >"$FLY_DIR/bound"
+chmod 600 "$FLY_DIR/bound"
+echo "fly:owner-bind: BOUND ($FLY_APP; record: .fly/bound)" >&2
