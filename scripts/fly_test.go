@@ -36,6 +36,9 @@ case "$1 $2" in
   "secrets list") case "$*" in *"-o "*) echo "stub: unknown shorthand flag: 'o'" >&2; exit 1;; esac; echo "${STUB_SECRETS:-[]}";;
   "machine list") echo "${STUB_MACHINES:-[]}";;
   "machine stop") echo "stopped $3";;
+  "releases -a") echo "${STUB_RELEASES:-[]}";;
+  "volumes list") echo "${STUB_VOLUMES:-[]}";;
+  "ips list") printf '%s' "${STUB_IPS:-}";;
   "platform regions") echo "${STUB_REGIONS:-iad sin}";;
   "status ") echo "app status ok";;
   "checks list") echo "checks ok";;
@@ -161,13 +164,21 @@ func TestFlyPreflight(t *testing.T) {
 		t.Error("no-login accepted")
 	}
 	t.Setenv("STUB_LOGIN", "1")
-	// Name taken blocks (never adopt).
+	// Taken-but-empty app: convergable note, still READY.
 	t.Setenv("STUB_APPS", `[{"Name":"distance-ref-live"}]`)
-	if out, code := runFly(t, "preflight.sh"); code == 0 {
-		t.Error("taken app name accepted")
-	} else if !strings.Contains(out, "adopt") {
-		t.Errorf("no adopt warning:\n%s", out)
+	if out, code := runFly(t, "preflight.sh"); code != 0 {
+		t.Errorf("taken-but-empty blocked:\n%s", out)
+	} else if !strings.Contains(out, "taken-but-empty") {
+		t.Errorf("no converge note:\n%s", out)
 	}
+	// Taken with live state: BLOCKED, never adopt.
+	t.Setenv("STUB_MACHINES", `[{"id":"m1"}]`)
+	if out, code := runFly(t, "preflight.sh"); code == 0 {
+		t.Error("taken app with machines accepted")
+	} else if !strings.Contains(out, "live state") {
+		t.Errorf("no live-state warning:\n%s", out)
+	}
+	t.Setenv("STUB_MACHINES", `[]`)
 	t.Setenv("STUB_APPS", `[]`)
 	t.Setenv("STUB_SPRITES", "distance-ref-agent")
 	if _, code := runFly(t, "preflight.sh"); code == 0 {
@@ -441,11 +452,25 @@ func TestFlyBindRefusals(t *testing.T) {
 	}
 	t.Setenv("STUB_PROBE", "host=test-branch.neon.tech pg=18 tables=0 list=")
 	t.Setenv("STUB_PROBE_EXIT", "0")
+	// Taken + live state: hard refuse (never adopt).
 	t.Setenv("STUB_APPS", `[{"Name":"distance-ref-live"}]`)
+	t.Setenv("STUB_SECRETS", `[{"Name":"OTHER"}]`)
 	if out, code := runFly(t, "owner-bind.sh"); code == 0 {
-		t.Error("adopted unrecorded app")
-	} else if !strings.Contains(out, "adopt") {
-		t.Errorf("no adopt warning:\n%s", out)
+		t.Error("adopted app with live state")
+	} else if !strings.Contains(out, "live state") {
+		t.Errorf("no live-state warning:\n%s", out)
+	}
+	t.Setenv("STUB_SECRETS", `[]`)
+	// Taken + empty + no TTY: refuses (choice needs interaction).
+	if out, code := runFly(t, "owner-bind.sh"); code == 0 {
+		t.Error("adopted without a choice")
+	} else if !strings.Contains(out, "no TTY") {
+		t.Errorf("no TTY warning:\n%s", out)
+	}
+	// Taken + empty + adopt choice: converges.
+	t.Setenv("FLY_BIND_CHOICE", "adopt")
+	if out, code := runFly(t, "owner-bind.sh"); code != 0 {
+		t.Fatalf("adopt-choice bind failed:\n%s", out)
 	}
 }
 

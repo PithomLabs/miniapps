@@ -7,8 +7,8 @@
 # once into staging (reused on retry — never regenerated under a live
 # deploy); secrets import is an idempotent upsert; the bound marker lands
 # last. Secrets never touch argv, logs, or evidence (names + digests only).
-# Non-interactive use refuses (FLY_BIND_DSN_* env exists ONLY for the
-# automated test harness — see scripts/fly_test.go).
+# Non-interactive use refuses (FLY_BIND_DSN / FLY_BIND_CHOICE env exist
+# ONLY for the automated test harness — see scripts/fly_test.go).
 set -uo pipefail
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # shellcheck source=lib.sh
@@ -93,17 +93,61 @@ else
 fi
 
 # --- 4. App shell (secrets import needs it; no machines, no cost) ---
-if "$FLYBIN" apps list --json -o "$FLY_ORG" 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if any(a["Name"]=="'"$FLY_APP"'" for a in json.load(sys.stdin)) else 1)'; then
-  if fly_bound; then
+resolve_app() {
+  # Returns 0 with FLY_APP set to the resolved name, or exits 2.
+  if ! "$FLYBIN" apps list --json -o "$FLY_ORG" 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if any(a["Name"]=="'"$FLY_APP"'" for a in json.load(sys.stdin)) else 1)'; then
+    "$FLYBIN" apps create "$FLY_APP" -o "$FLY_ORG" >/dev/null || { fly_err "app create failed"; exit 2; }
+    echo "fly:owner-bind: app created: $FLY_APP" >&2
+    return 0
+  fi
+  if fly_bound && [ "$(fly_state_get bound app)" = "$FLY_APP" ]; then
     echo "fly:owner-bind: app exists and is recorded ours (converge)" >&2
-  else
-    fly_err "refusing: app $FLY_APP exists but is not recorded as ours (never adopt on a name match)"
+    return 0
+  fi
+  # Taken but unrecorded: converge only a provably empty shell,
+  # and only with an explicit same-run choice (never silently).
+  if ! app_is_empty "$FLYBIN" "$FLY_APP"; then
+    fly_err "refusing: app $FLY_APP holds live state and is not recorded as ours (pick another name via FLY_APP_OVERRIDE)"
     exit 2
   fi
-else
-  "$FLYBIN" apps create "$FLY_APP" -o "$FLY_ORG" >/dev/null || { fly_err "app create failed"; exit 2; }
-  echo "fly:owner-bind: app created: $FLY_APP" >&2
-fi
+  local choice="${FLY_BIND_CHOICE:-}"
+  if [ -z "$choice" ]; then
+    [ -t 0 ] || { fly_err "app $FLY_APP exists unrecorded (empty shell) and no TTY is present to choose (set FLY_APP_OVERRIDE to rename)"; exit 2; }
+    printf 'App %s exists but is EMPTY (no machines, secrets, releases, volumes, dedicated IPs).\n[a]dopt it, [n]ew name, [q]uit: ' "$FLY_APP" >&2
+    IFS= read -r choice < /dev/tty || { fly_err "read failed"; exit 2; }
+  fi
+  case "$choice" in
+    a|A|adopt)
+      echo "fly:owner-bind: adopting empty shell: $FLY_APP" >&2
+      return 0
+      ;;
+    n|N|new|rename)
+      local new=""
+      if [ -t 0 ]; then
+        printf 'New app name (lowercase letters, digits, dashes): ' >&2
+        IFS= read -r new < /dev/tty || { fly_err "read failed"; exit 2; }
+      elif [ -n "${FLY_APP_OVERRIDE:-}" ]; then
+        new="$FLY_APP_OVERRIDE"
+      else
+        fly_err "rename needs a TTY or FLY_APP_OVERRIDE"
+        exit 2
+      fi
+      case "$new" in
+        ""|*[!a-z0-9-]*|"-"*|*"-") fly_err "refusing: bad app name: $new"; exit 2 ;;
+      esac
+      if "$FLYBIN" apps list --json -o "$FLY_ORG" 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if any(a["Name"]=="'"$new"'" for a in json.load(sys.stdin)) else 1)'; then
+        fly_err "refusing: $new is also taken"
+        exit 2
+      fi
+      FLY_APP="$new"
+      "$FLYBIN" apps create "$FLY_APP" -o "$FLY_ORG" >/dev/null || { fly_err "app create failed"; exit 2; }
+      echo "fly:owner-bind: app created: $FLY_APP" >&2
+      return 0
+      ;;
+    *) fly_err "aborted (nothing changed)"; exit 2 ;;
+  esac
+}
+resolve_app
 
 # --- 5. Tokens: generate once into 0600 staging, reuse on retry ---
 mkdir -p "$FLY_DIR"

@@ -11,8 +11,17 @@ FLY_ROOT="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 # (production always uses the repo .fly/).
 FLY_DIR="${FLY_DIR_OVERRIDE:-$FLY_ROOT/.fly}"
 FLY_ORG="personal"
-FLY_APP="distance-ref-live"
-FLY_SPRITE="distance-ref-agent"
+# Names resolve: explicit override env wins, then the bound
+# record (bind may rename on collision), then the default.
+FLY_APP="${FLY_APP_OVERRIDE:-distance-ref-live}"
+FLY_SPRITE="${FLY_SPRITE_OVERRIDE:-distance-ref-agent}"
+if [ -f "$FLY_DIR/bound" ]; then
+  _a="$(grep -E '^app=' "$FLY_DIR/bound" | head -1 | cut -d= -f2-)"
+  _s="$(grep -E '^sprite=' "$FLY_DIR/bound" | head -1 | cut -d= -f2-)"
+  [ -z "${FLY_APP_OVERRIDE:-}" ] && [ -n "$_a" ] && FLY_APP="$_a"
+  [ -z "${FLY_SPRITE_OVERRIDE:-}" ] && [ -n "$_s" ] && FLY_SPRITE="$_s"
+  unset _a _s
+fi
 FLY_REGION="iad"
 
 fly_err() { echo "fly: $*" >&2; }
@@ -75,6 +84,26 @@ secret_scan() {
 # Bound-state helpers (.fly/ is gitignored, 0600 secrets).
 fly_bound() { [ -f "$FLY_DIR/bound" ]; }
 fly_deployed() { [ -f "$FLY_DIR/deployed" ]; }
+
+# app_is_empty: true when the app holds no state worth
+# protecting (no machines, secrets, releases, volumes, or
+# dedicated IPs). Read-only. Used to distinguish a fresh shell
+# (safe to converge) from foreign state (never adopt).
+app_is_empty() {
+  local flybin="$1" app="$2" n
+  n="$("$flybin" machine list -a "$app" --json 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo '?')"
+  [ "$n" = "0" ] || return 1
+  n="$("$flybin" secrets list -a "$app" --json 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo '?')"
+  [ "$n" = "0" ] || return 1
+  n="$("$flybin" releases -a "$app" --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d) if isinstance(d,list) else 1)' 2>/dev/null || echo '?')"
+  [ "$n" = "0" ] || return 1
+  n="$("$flybin" volumes list -a "$app" --json 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo '?')"
+  [ "$n" = "0" ] || return 1
+  if "$flybin" ips list -a "$app" 2>/dev/null | grep -qi "dedicated"; then
+    return 1
+  fi
+  return 0
+}
 fly_state_get() { # file key (files: bound, deployed)
   [ -f "$FLY_DIR/$1" ] || return 1
   grep -E "^$2=" "$FLY_DIR/$1" | head -1 | cut -d= -f2-

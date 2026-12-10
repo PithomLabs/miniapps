@@ -51,8 +51,10 @@ app_taken=0
 if [ "$app_taken" = 1 ]; then
   if fly_deployed && [ "$(fly_state_get deployed app)" = "$FLY_APP" ]; then
     say "app recorded ours: $FLY_APP (converge, not create)"
+  elif app_is_empty "$FLYBIN" "$FLY_APP"; then
+    say "app taken-but-empty: $FLY_APP (owner-bind will offer adopt-or-rename)"
   else
-    block "app name taken: $FLY_APP (refusing to adopt — pick another name)"
+    block "app name taken with live state: $FLY_APP (refusing to adopt — pick another name)"
   fi
 else
   say "app name free: $FLY_APP"
