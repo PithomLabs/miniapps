@@ -78,6 +78,9 @@ echo "fly:deploy: sprite binaries built ($GOARCH); model digest recorded" >&2
 # --- 6. Push files (binaries + model + 0600 wake config) ---
 RDIR="$FLY_SPRITE_DIR"
 "$FLYBIN" sprites exec -o "$FLY_ORG" -s "$FLY_SPRITE" -- mkdir -p "$RDIR" >/dev/null || exit 2
+# Stop a running listener first (a live binary cannot be
+# overwritten — "text file busy"; absent on fresh sprites).
+"$FLYBIN" sprites exec -o "$FLY_ORG" -s "$FLY_SPRITE" -- sprite-env services stop agent-wake >/dev/null 2>&1 || true
 "$FLYBIN" sprites file push -o "$FLY_ORG" -s "$FLY_SPRITE" "$TMPD/agent" "$RDIR/agent" >/dev/null || exit 2
 "$FLYBIN" sprites file push -o "$FLY_ORG" -s "$FLY_SPRITE" "$TMPD/sprite-wake" "$RDIR/sprite-wake" >/dev/null || exit 2
 "$FLYBIN" sprites file push -o "$FLY_ORG" -s "$FLY_SPRITE" "$MODEL" "$RDIR/model.json" >/dev/null || exit 2
