@@ -102,12 +102,20 @@ echo "fly:deploy: service created (agent-wake :8080)" >&2
 sleep 5 # service start grace
 
 # --- 8. Bearer live BEFORE the URL goes public ---
-code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X POST "$SPRITE_URL/wake" -H 'Content-Type: application/json' -d '{"run_id":"preflight"}')"
-[ "$code" = "401" ] || { fly_err "refusing: pre-public probe is $code (want 401 — bearer must gate first)"; exit 2; }
+# NOTE: the pre-public external probe CANNOT verify our bearer —
+# the platform's own URL auth 302-redirects unauthenticated
+# requests to Fly login before our listener sees them. So: prove
+# the bearer from INSIDE the sprite (curl loopback, bypassing
+# platform auth), flip to public, then prove end-to-end from
+# outside (platform auth gone — only our bearer can 401).
+code="$("$FLYBIN" sprites exec -o "$FLY_ORG" -s "$FLY_SPRITE" -- curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X POST http://127.0.0.1:8080/wake -H 'Content-Type: application/json' -d '{"run_id":"preflight"}' 2>/dev/null | tr -d '\r\n ')"
+[ "$code" = "401" ] || { fly_err "refusing: inside bearer probe is $code (want 401 — bearer must gate first)"; exit 2; }
+echo "fly:deploy: bearer verified live from inside (401)" >&2
 "$FLYBIN" sprites config update -o "$FLY_ORG" -s "$FLY_SPRITE" --url-auth public >/dev/null || exit 2
 echo "fly:deploy: URL public (bearer verified live first)" >&2
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X POST "$SPRITE_URL/wake" -H 'Content-Type: application/json' -d '{"run_id":"preflight"}')"
 [ "$code" = "401" ] || { fly_err "post-public probe is $code (want 401)"; exit 2; }
+echo "fly:deploy: post-public probe 401 (listener gates, not the platform)" >&2
 
 # --- 9. Egress: narrow to the Core hostname (read-modify-write) ---
 COREHOST="$FLY_APP.fly.dev"
