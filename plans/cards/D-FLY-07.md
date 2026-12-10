@@ -4,11 +4,12 @@ ID: D-FLY-07
 Phase: FLY
 Title: Warm/cold wake + task-leak audit
 Owner: agent
-State: todo
+State: done
 Depends-On: D-FLY-06
 Evidence:
   - plans/evidence/d-fly-07/lifecycle-proof.json
-Labels: UNPROVEN
+  - plans/evidence/d-fly-07/proof-lifecycle-20261210-050208.log
+Labels: PROVEN
 
 ## Approach
 
@@ -20,7 +21,7 @@ unreachable in the window (never claim from a restart).
 
 ## Acceptance
 
-1. [ ] Warm wake succeeds with full callback loop.
-2. [ ] Cold wake succeeds or is explicit `NOT-RUN` + reason.
-3. [ ] No leaked tasks or permanent keepalives.
-4. [ ] Only documented controls used.
+1. [x] Warm wake succeeds with full callback loop.
+2. [x] Cold wake succeeds or is explicit `NOT-RUN` + reason. (NOT-RUN: no cold boot in window — see proof.)
+3. [x] No leaked tasks or permanent keepalives.
+4. [x] Only documented controls used.

@@ -1,0 +1,48 @@
+== w7 pre state ==
+sprite state: warm
+sprite tasks: {"tasks":[]}
+== w7 warm battery ==
+PASS w7-page-200
+PASS w7-send-200
+PASS w7-send-accepted
+PASS w7-inbound-durable
+PASS w7-warm-reply
+{"conversation": "cv_demo01", "send_epoch": 1796878990.1, "reply_epoch": 1796878991.4, "reply_lag_s": 1.3}
+PASS w7-warm-complete
+sprite tasks after warm: {"tasks":[]}
+== w7 cold watch (window 1800s, poll 60s) ==
+sprite state: running (2026-12-10T05:03:14Z)
+sprite state: warm (2026-12-10T05:04:17Z)
+sprite state: warm (2026-12-10T05:05:19Z)
+sprite state: warm (2026-12-10T05:06:20Z)
+sprite state: warm (2026-12-10T05:07:22Z)
+sprite state: warm (2026-12-10T05:08:24Z)
+sprite state: cold (2026-12-10T05:09:26Z)
+w7 cold first seen; blind settle 300s from 2026-12-10T05:09:26Z (no polls, no exec)
+w7 blind settle done (next sprite touch is the wake itself)
+== w7 cold wake ==
+PASS w7-page-200
+PASS w7-send-200
+PASS w7-send-accepted
+PASS w7-inbound-durable
+PASS w7-warm-reply
+{"conversation": "cv_demo01", "send_epoch": 1796879667.0, "reply_epoch": 1796879668.4, "reply_lag_s": 1.3}
+PASS w7-warm-complete
+== w7 service log region (boot verdict from timestamps) ==
+w7 cold-confirmed at 2026-12-10T05:09:26Z — a TRUE cold boot shows a fresh 'listening' line AFTER 2026-12-10T05:09:26Z and BEFORE the wake below:
+2026-12-10T04:39:47.962Z [stdout] sprite-wake: 2026/12/10 04:39:47 listening (tenant fixed, agent /home/sprite/ref/agent/agent)
+2026-12-10T04:46:53.654Z [stdout] sprite-wake: 2026/12/10 04:46:53 listening (tenant fixed, agent /home/sprite/ref/agent/agent)
+2026-12-10T04:55:44.605Z [stdout] sprite-wake: 2026/12/10 04:55:44 listening (tenant fixed, agent /home/sprite/ref/agent/agent)
+---
+2026-12-10T05:03:10.891Z [stdout] sprite-wake: 2026/12/10 05:03:10 wake wake-rn-b2abdeee1b1554a5f15cabc73a355-cbc631: agent exit 0
+2026-12-10T05:03:10.891Z [stdout] sprite-wake: 2026/12/10 05:03:10 wake wake-rn-b2abdeee1b1554a5f15cabc73a355-cbc631: task hold released
+2026-12-10T05:14:29.358Z [stdout] sprite-wake: 2026/12/10 05:14:29 wake wake-rn-535a41c40d482b37468bae89db66a-fce7c5: task hold created (ttl 5m0s)
+2026-12-10T05:14:29.359Z [stdout] sprite-wake: 2026/12/10 05:14:29 wake wake-rn-535a41c40d482b37468bae89db66a-fce7c5: agent started (run "rn_535a41c40d482b37468bae89db66af6a")
+2026-12-10T05:14:29.700Z [stdout] {"run_id":"rn_535a41c40d482b37468bae89db66af6a","outcome":"done","reason":"","finished":true,"turns":1,"tool_calls":1,"model_calls":2,"tokens_in":15,"tokens_out":45,"receipts":["rcp_rn_535a41c40d482b37468bae89db66af6a_tc_1_0"],"model_ref":"agent-p5"}
+2026-12-10T05:14:29.700Z [stdout] agent: run=rn_535a41c40d482b37468bae89db66af6a outcome=done reason= finished=true turns=1 tools=1 models=2
+2026-12-10T05:14:29.702Z [stdout] sprite-wake: 2026/12/10 05:14:29 wake wake-rn-535a41c40d482b37468bae89db66a-fce7c5: agent exit 0
+2026-12-10T05:14:29.703Z [stdout] sprite-wake: 2026/12/10 05:14:29 wake wake-rn-535a41c40d482b37468bae89db66a-fce7c5: task hold released
+== w7 task list after cold (must be empty) ==
+{"tasks":[]}
+w7-cold-leg-complete (reply received; boot verdict recorded in D-FLY-07 evidence review)
+PASS w7-lifecycle-complete
