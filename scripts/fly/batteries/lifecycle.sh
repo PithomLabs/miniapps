@@ -53,24 +53,15 @@ if [ "$cold" != 1 ]; then
   exit 0
 fi
 
-# Settle: confirm cold is stable (5x60s info-only polls — no
-# exec, which would wake it). A spontaneous flip to warm means
-# the cold reading was unreliable -> NOT-RUN, honestly.
-echo "== w7 cold settle (5x60s info-only, no wake) =="
-settled=1
-for _ in 1 2 3 4 5; do
-  sleep 60
-  st="$(sprite_state)"
-  echo "sprite state: $st ($(date -u +%FT%TZ))"
-  if [ "$st" != "cold" ]; then settled=0; fi
-done
-if [ "$settled" != 1 ]; then
-  echo "NOT-RUN w7-cold-wake: cold state did not hold still (warm proof retained)"
-  echo "PASS w7-lifecycle-complete (warm proven; cold NOT-RUN)"
-  exit 0
-fi
+# Settle BLIND: after the first cold read, make ZERO sprite
+# contact for 5 minutes (even info polls flip cold->warm —
+# observed: any control touch re-activates). The wake itself is
+# the next touch; timestamps decide post-hoc whether a true
+# cold boot occurred (fresh 'listening' after T0 = proven).
 T0="$(date -u +%FT%TZ)"
-echo "w7 final cold confirm: $T0 (next sprite touch is the wake itself)"
+echo "w7 cold first seen; blind settle 300s from $T0 (no polls, no exec)"
+sleep 300
+echo "w7 blind settle done (next sprite touch is the wake itself)"
 
 echo "== w7 cold wake =="
 python3 "$HERE/batteries/lifecycle.py" "$UI" || exit 1
