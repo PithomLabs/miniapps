@@ -27,10 +27,14 @@ type stubCore struct {
 	lastIDs   []string // forwarded resume cursors, per events call
 	pingOK    bool
 
-	demoCreates []map[string]any
-	demoGets    []map[string]any
-	demoStarts  []map[string]any
-	demoFail    bool
+	demoCreates  []map[string]any
+	demoGets     []map[string]any
+	demoStarts   []map[string]any
+	demoFlowKeys []map[string]any
+	demoDecides  []map[string]any
+	demoStatus   map[string]string
+	demoFail     bool
+	decideFails  int
 }
 
 func (s *stubCore) handler() http.Handler {
@@ -80,8 +84,49 @@ func (s *stubCore) handler() http.Handler {
 		var m map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&m)
 		s.demoGets = append(s.demoGets, m)
+		status, ok := s.demoStatus[m["request_id"].(string)]
+		if !ok {
+			status = "new"
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id": m["request_id"], "title": "stub-title", "status": "new"})
+			"id": m["request_id"], "title": "stub-title", "status": status})
+	})
+	mux.HandleFunc("POST /v1/demo/request.approval-start", func(w http.ResponseWriter, r *http.Request) {
+		s.checkAuth(w, r)
+		if s.demoFail {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		s.demoFlowKeys = append(s.demoFlowKeys, m)
+		id, _ := m["request_id"].(string)
+		if s.demoStatus == nil {
+			s.demoStatus = map[string]string{}
+		}
+		s.demoStatus[id] = "new"
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"key": "approval:" + id, "exec_ref": "v1:stub-" + id})
+	})
+	mux.HandleFunc("POST /v1/demo/request.approval-decide", func(w http.ResponseWriter, r *http.Request) {
+		s.checkAuth(w, r)
+		if s.decideFails > 0 {
+			s.decideFails--
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		s.demoDecides = append(s.demoDecides, m)
+		ref, _ := m["exec_ref"].(string)
+		dec, _ := m["decision"].(string)
+		id := strings.TrimPrefix(ref, "v1:stub-")
+		if dec == "approve" {
+			s.demoStatus[id] = "approved"
+		} else if dec == "reject" {
+			s.demoStatus[id] = "rejected"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"applied": true})
 	})
 	mux.HandleFunc("POST /v1/demo/request.import-start", func(w http.ResponseWriter, r *http.Request) {
 		s.checkAuth(w, r)
@@ -550,6 +595,81 @@ func TestUIDemoC(t *testing.T) {
 	}
 	stub.demoFail = true
 	if code, _ := call(did, csrf.Value); code != 502 {
+		t.Fatalf("core down: %d (want 502)", code)
+	}
+}
+
+// TestUIDemoD proves the Class D relay: start creates + starts
+// (exec ref returned), decide delivers + polls to the applied
+// status; session + CSRF enforced; bad decisions 400.
+func TestUIDemoD(t *testing.T) {
+	stub := &stubCore{pingOK: true}
+	_, front := testUI(t, stub)
+	did, csrf := visit(t, front.URL)
+
+	call := func(path string, d *http.Cookie, tok, body string) (int, map[string]any) {
+		req, _ := http.NewRequest("POST", front.URL+path, strings.NewReader(body))
+		if d != nil {
+			req.AddCookie(d)
+		}
+		if tok != "" {
+			req.AddCookie(&http.Cookie{Name: "csrf", Value: csrf.Value})
+			req.Header.Set("X-CSRF-Token", tok)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	if code, _ := call("/demo/d-start", nil, "", `{}`); code != 401 {
+		t.Fatalf("start no session: %d (want 401)", code)
+	}
+	if code, _ := call("/demo/d-decide", did, "wrong", `{}`); code != 403 {
+		t.Fatalf("decide bad csrf: %d (want 403)", code)
+	}
+	code, started := call("/demo/d-start", did, csrf.Value, `{"title":"ship it"}`)
+	if code != 200 {
+		t.Fatalf("start: %d %+v", code, started)
+	}
+	reqID, _ := started["request_id"].(string)
+	ref, _ := started["exec_ref"].(string)
+	if reqID == "" || ref == "" || !strings.HasPrefix(ref, "v1:stub-") {
+		t.Fatalf("started: %+v", started)
+	}
+	if len(stub.demoFlowKeys) != 1 {
+		t.Fatalf("starts: %d (want 1)", len(stub.demoFlowKeys))
+	}
+	code, decided := call("/demo/d-decide", did, csrf.Value,
+		`{"exec_ref":"`+ref+`","request_id":"`+reqID+`","decision":"approve"}`)
+	if code != 200 {
+		t.Fatalf("decide: %d %+v", code, decided)
+	}
+	if decided["decision"] != "approve" || decided["status"] != "approved" {
+		t.Fatalf("decided: %+v", decided)
+	}
+	if len(stub.demoDecides) != 1 {
+		t.Fatalf("decides: %d (want 1)", len(stub.demoDecides))
+	}
+	// Early decide (flow row not started yet) retries into success.
+	stub.decideFails = 2
+	code, decided = call("/demo/d-decide", did, csrf.Value,
+		`{"exec_ref":"`+ref+`","request_id":"`+reqID+`","decision":"reject"}`)
+	if code != 200 || decided["status"] != "rejected" {
+		t.Fatalf("retry decide: %d %+v", code, decided)
+	}
+	if len(stub.demoDecides) != 2 {
+		t.Fatalf("decides after retry: %d (want 2)", len(stub.demoDecides))
+	}
+	if code, _ := call("/demo/d-decide", did, csrf.Value,
+		`{"exec_ref":"`+ref+`","request_id":"`+reqID+`","decision":"maybe"}`); code != 400 {
+		t.Fatalf("bad decision: %d (want 400)", code)
+	}
+	stub.demoFail = true
+	if code, _ := call("/demo/d-start", did, csrf.Value, `{}`); code != 502 {
 		t.Fatalf("core down: %d (want 502)", code)
 	}
 }

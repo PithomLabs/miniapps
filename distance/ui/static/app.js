@@ -115,5 +115,37 @@
     runDemo("/demo/c", {}, document.getElementById("res-c"));
   });
 
+  var approval = { execRef: "", requestId: "" };
+  var approveBtn = document.querySelector('button[data-op="d-approve"]');
+  var rejectBtn = document.querySelector('button[data-op="d-reject"]');
+  var resD = document.getElementById("res-d");
+  document.querySelector('button[data-op="d-start"]').addEventListener("click", function () {
+    resD.textContent = "starting…";
+    approveBtn.disabled = true;
+    rejectBtn.disabled = true;
+    fetch("/demo/d-start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": cookie("csrf") },
+      body: JSON.stringify({})
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error("start failed: " + resp.status);
+      return resp.json();
+    }).then(function (out) {
+      approval.execRef = out.exec_ref;
+      approval.requestId = out.request_id;
+      approveBtn.disabled = false;
+      rejectBtn.disabled = false;
+      resD.textContent = "waiting for decision on " + out.request_id;
+    }).catch(function (err) { resD.textContent = String(err); });
+  });
+  function decide(decision) {
+    if (!approval.execRef) return;
+    approveBtn.disabled = true;
+    rejectBtn.disabled = true;
+    runDemo("/demo/d-decide", { exec_ref: approval.execRef, request_id: approval.requestId, decision: decision }, resD);
+  }
+  approveBtn.addEventListener("click", function () { decide("approve"); });
+  rejectBtn.addEventListener("click", function () { decide("reject"); });
+
   connect();
 })();

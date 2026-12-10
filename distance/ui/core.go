@@ -177,6 +177,34 @@ func (c *Client) DemoImportStart(ctx context.Context, tag string) (string, error
 	return out.Key, err
 }
 
+// DemoApprovalStart starts one approval flow run (Class D starter).
+func (c *Client) DemoApprovalStart(ctx context.Context, requestID string) (key, execRef string, err error) {
+	var out struct {
+		Key     string `json:"key"`
+		ExecRef string `json:"exec_ref"`
+	}
+	err = c.post(ctx, "/v1/demo/request.approval-start", map[string]any{
+		"request_id": requestID,
+	}, &out)
+	return out.Key, out.ExecRef, err
+}
+
+// DemoApprovalDecide delivers one decision (approve|reject).
+func (c *Client) DemoApprovalDecide(ctx context.Context, execRef, decision string) error {
+	var out struct {
+		Applied bool `json:"applied"`
+	}
+	if err := c.post(ctx, "/v1/demo/request.approval-decide", map[string]any{
+		"exec_ref": execRef, "decision": decision,
+	}, &out); err != nil {
+		return err
+	}
+	if !out.Applied {
+		return fmt.Errorf("ui: decide not applied")
+	}
+	return nil
+}
+
 // OpenEvents opens the Core SSE stream for one conversation,
 // forwarding the browser's resume cursor (may be empty).
 func (c *Client) OpenEvents(ctx context.Context, convID, lastID string) (*http.Response, error) {

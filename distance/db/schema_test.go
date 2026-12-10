@@ -26,6 +26,43 @@ var kernelTables = []string{
 	"kernel_tick_controls",
 	"kernel_schema_migrations",
 }
+
+// v3Tables pins the exact v3 runtime table set (D-REF-03/06) that
+// db.V3Migrate installs. Owned upstream by miniapp-studio/runtime
+// v0.1.4: a new table fails loudly here for deliberate review.
+// OPTIONAL presence (not required): v3 tables exist only after
+// demo tests or dbctl migrated them in the same database —
+// isolated db legs never see them, full integration always does.
+var v3Tables = []string{
+	"miniapp_approval_accepts",
+	"miniapp_approval_bindings",
+	"miniapp_command_results",
+	"miniapp_delivery_identities",
+	"miniapp_effect_attempt_authz",
+	"miniapp_effect_grants",
+	"miniapp_effect_grants_quarantine",
+	"miniapp_exec_refs",
+	"miniapp_fx_conc",
+	"miniapp_fx_rate",
+	"miniapp_fx_slots",
+	"miniapp_job_intake",
+	"miniapp_schema_migrations",
+	"miniapp_start_attribution",
+	"miniapp_step_markers",
+	"miniapp_version_adoptions",
+	"miniapp_wait_expiries",
+}
+
+// durableTables pins the exact T1 durable table set (D-REF-06)
+// that db.V3Migrate installs via tdurable.MigrateUp. Owned
+// upstream by miniapp-studio/t1 v0.1.4. OPTIONAL presence, same
+// rule as v3Tables.
+var durableTables = []string{
+	"durable_schema_migrations",
+	"durable_signals",
+	"durable_steps",
+	"durable_workflows",
+}
 var a12Tables = []string{
 	"tenants", "projects", "users",
 	"reconcile_records",                               // P4 addition (D-P4-04), not A-12
@@ -81,14 +118,21 @@ func TestSchemaA12Inventory(t *testing.T) {
 	for _, n := range kernelTables {
 		want[n] = true
 	}
+	allowed := map[string]bool{}
+	for _, n := range v3Tables {
+		allowed[n] = true
+	}
+	for _, n := range durableTables {
+		allowed[n] = true
+	}
 	for _, n := range got {
-		if !want[n] {
-			t.Errorf("unexpected table %q (A-12 inventory drift)", n)
+		if !want[n] && !allowed[n] {
+			t.Errorf("unexpected table %q (schema inventory drift)", n)
 		}
 		delete(want, n)
 	}
 	for n := range want {
-		t.Errorf("missing A-12 table %q", n)
+		t.Errorf("missing table %q", n)
 	}
 }
 

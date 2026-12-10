@@ -14,10 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-studio/runtime/execa"
-	"github.com/PithomLabs/miniapp-studio/runtime/execb"
-	"github.com/PithomLabs/miniapp-studio/runtime/fx"
-	"github.com/PithomLabs/miniapp-studio/runtime/migrate"
 	distancedb "github.com/PithomLabs/miniapps/distance/db"
 	"github.com/PithomLabs/miniapps/distance/db/seed"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,15 +38,9 @@ func testPool(t *testing.T) (*pgxpool.Pool, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	reg, err := migrate.NewRegistry([]migrate.ModuleFS{
-		{Module: "fx", FS: fx.MigrationFiles(), Dir: "migrations"},
-		{Module: "execa", FS: execa.MigrationFiles(), Dir: "migrations"},
-		{Module: "execb", FS: execb.MigrationFiles(), Dir: "migrations"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := migrate.Migrate(ctx, pool, reg); err != nil {
+	// Single-sourced v3 schema (runtime + durable — never inline
+	// the registry here; drift breaks flow tests silently).
+	if err := distancedb.V3Migrate(ctx, pool); err != nil {
 		t.Fatalf("v3 migrate: %v", err)
 	}
 	// The demo host resolves the demo tenant: it must exist.

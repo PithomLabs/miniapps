@@ -69,6 +69,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /send", s.handleSend)
 	mux.HandleFunc("POST /demo/a", s.handleDemoA)
 	mux.HandleFunc("POST /demo/c", s.handleDemoC)
+	mux.HandleFunc("POST /demo/d-start", s.handleDemoDStart)
+	mux.HandleFunc("POST /demo/d-decide", s.handleDemoDDecide)
 	mux.HandleFunc("GET /{$}", s.handlePage)
 	return mux
 }
@@ -295,6 +297,129 @@ func (s *Server) handleDemoC(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"key": key, "imported": len(ids), "ids": demoCFixtureIDs,
 	})
+}
+
+type demoDStartRequest struct {
+	Title string `json:"title"`
+}
+
+// handleDemoDStart runs the Class D demo setup: create one request,
+// then start its approval flow (server-minted ids; the exec ref
+// rides back to the browser for the decide step — opaque,
+// tenant-scoped server-side, authorizes nothing by itself).
+func (s *Server) handleDemoDStart(w http.ResponseWriter, r *http.Request) {
+	if !s.requireSession(r) {
+		http.Error(w, "session required", http.StatusUnauthorized)
+		return
+	}
+	if err := checkCSRF(r); err != nil {
+		http.Error(w, "csrf", http.StatusForbidden)
+		return
+	}
+	var req demoDStartRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		http.Error(w, "body", http.StatusBadRequest)
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = "Needs approval"
+	}
+	id, err := mintRequestID()
+	if err != nil {
+		http.Error(w, "unavailable", http.StatusInternalServerError)
+		return
+	}
+	ctx := r.Context()
+	created, err := s.core.DemoCreate(ctx, id, title)
+	if err != nil {
+		http.Error(w, "core unavailable", http.StatusBadGateway)
+		return
+	}
+	key, ref, err := s.core.DemoApprovalStart(ctx, created.ID)
+	if err != nil {
+		http.Error(w, "core unavailable", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"request_id": created.ID, "key": key, "exec_ref": ref,
+	})
+}
+
+type demoDDecideRequest struct {
+	ExecRef   string `json:"exec_ref"`
+	RequestID string `json:"request_id"`
+	Decision  string `json:"decision"`
+}
+
+// handleDemoDDecide delivers one approval decision, then polls
+// readback until the flow applies it (bounded; a stuck flow 502s
+// instead of reporting a decision that never landed). Delivery
+// retries briefly: a decide that lands before the async flow-start
+// row exists refuses (unknown workflow), and redelivery is safe
+// (one-shot signal converges — never double-applies).
+func (s *Server) handleDemoDDecide(w http.ResponseWriter, r *http.Request) {
+	if !s.requireSession(r) {
+		http.Error(w, "session required", http.StatusUnauthorized)
+		return
+	}
+	if err := checkCSRF(r); err != nil {
+		http.Error(w, "csrf", http.StatusForbidden)
+		return
+	}
+	var req demoDDecideRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		http.Error(w, "body", http.StatusBadRequest)
+		return
+	}
+	if req.ExecRef == "" || req.RequestID == "" ||
+		(req.Decision != "approve" && req.Decision != "reject") {
+		http.Error(w, "exec_ref + request_id + approve/reject required", http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	delivered := false
+	for i := 0; i < 10 && !delivered; i++ {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(500 * time.Millisecond):
+			}
+		}
+		if err := s.core.DemoApprovalDecide(ctx, req.ExecRef, req.Decision); err == nil {
+			delivered = true
+		}
+	}
+	if !delivered {
+		http.Error(w, "core unavailable", http.StatusBadGateway)
+		return
+	}
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		got, err := s.core.DemoGet(ctx, req.RequestID)
+		if err == nil && (got.Status == "approved" || got.Status == "rejected") {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"decision": req.Decision, "status": got.Status,
+			})
+			return
+		}
+		if time.Now().After(deadline) {
+			http.Error(w, "approval stuck", http.StatusBadGateway)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
 }
 
 // handleEventsRelay statelessly forwards Core's SSE stream to the

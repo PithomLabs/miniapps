@@ -8,6 +8,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/runtime/execb"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/migrate"
+	"github.com/PithomLabs/miniapp-studio/t1/durable"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -24,14 +25,18 @@ func V3Registry() (*migrate.Registry, error) {
 }
 
 // V3Migrate applies pending v3 runtime migrations (idempotent,
-// release-migrator semantics). Callers run Migrate (Distance +
-// River + Kernel) first, then this.
+// release-migrator semantics) plus the T1 durable workflow schema
+// (separate migrator — flows need durable_workflows/steps/signals).
+// Callers run Migrate (Distance + River + Kernel) first, then this.
 func V3Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	reg, err := V3Registry()
 	if err != nil {
 		return err
 	}
-	_, err = migrate.Migrate(ctx, pool, reg)
+	if _, err := migrate.Migrate(ctx, pool, reg); err != nil {
+		return err
+	}
+	_, err = durable.MigrateUp(ctx, pool)
 	return err
 }
 
@@ -54,6 +59,10 @@ func V3Verify(ctx context.Context, pool *pgxpool.Pool) error {
 		if !s.Applied {
 			return fmt.Errorf("v3 schema stale (%s pending) — run `dbctl up`", s.Migration.ID())
 		}
+	}
+	var regclass *string
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.durable_workflows')::text`).Scan(&regclass); err != nil || regclass == nil {
+		return fmt.Errorf("v3 durable schema missing — run `dbctl up`")
 	}
 	return nil
 }
