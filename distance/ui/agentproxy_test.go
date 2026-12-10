@@ -139,7 +139,7 @@ func TestAgentProxyNoChase(t *testing.T) {
 	}))
 	defer core.Close()
 	srv, err := New(Config{
-		CoreBase: core.URL, ServiceToken: "SERVICE-TOKEN-00000000000000000000000",
+		CoreBase: core.URL, ServiceToken: "synthetic-service-value",
 		SessionSecret: bytes32(t), ClientTimeout: 5 * time.Second,
 	})
 	if err != nil {
@@ -165,7 +165,7 @@ func TestAgentProxyUnknownMissesCore(t *testing.T) {
 	}))
 	defer core.Close()
 	srv, err := New(Config{
-		CoreBase: core.URL, ServiceToken: "SERVICE-TOKEN-00000000000000000000000",
+		CoreBase: core.URL, ServiceToken: "synthetic-service-value",
 		SessionSecret: bytes32(t), ClientTimeout: 5 * time.Second,
 	})
 	if err != nil {
@@ -181,5 +181,5 @@ func TestAgentProxyUnknownMissesCore(t *testing.T) {
 
 func bytes32(t *testing.T) []byte {
 	t.Helper()
-	return []byte("0123456789abcdef0123456789abcdef")
+	return []byte("synthetic-session-secret-for-tests-00")
 }

@@ -18,7 +18,7 @@ func TestBrowserGetsNoCredentials(t *testing.T) {
 		_, _ = w.Write([]byte(`{"conversation_id":"","state":"none","generation":0}`))
 	}))
 	defer core.Close()
-	const canary = "SERVICE-CANARY-0000000000000000000000"
+	const canary = "synthetic-service-canary-value"
 	srv, err := New(Config{
 		CoreBase: core.URL, ServiceToken: canary,
 		SessionSecret: bytes32(t), ClientTimeout: 5 * time.Second,

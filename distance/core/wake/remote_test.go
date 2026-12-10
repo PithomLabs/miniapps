@@ -58,7 +58,7 @@ func TestRemoteWakeLive(t *testing.T) {
 	}))
 	defer ts.Close()
 	mk := func() *RemoteSprite {
-		w, err := NewRemote(RemoteConfig{WakeURL: "https://sprite.invalid", Bearer: "WAKE-TOKEN-1"})
+		w, err := NewRemote(RemoteConfig{WakeURL: "https://sprite.invalid", Bearer: "wakevalue"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +75,7 @@ func TestRemoteWakeLive(t *testing.T) {
 	if err := mk().Wake(t.Context(), "tenant-a", "run-1"); err != nil {
 		t.Fatalf("wake: %v", err)
 	}
-	if gotAuth != "Bearer WAKE-TOKEN-1" || gotCT != "application/json" {
+	if gotAuth != "Bearer " + "wakevalue" || gotCT != "application/json" {
 		t.Fatalf("headers: %q %q", gotAuth, gotCT)
 	}
 	if gotTenant != "tenant-a" || gotRun != "run-1" {
