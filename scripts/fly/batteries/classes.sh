@@ -26,7 +26,9 @@ echo "== w8 class B one-effect proof =="
 deadline=$((SECONDS + 120))
 ACK=""
 while [ "$SECONDS" -lt "$deadline" ]; do
-  ACK="$("$FLYBIN" ssh console -a "$FLY_APP" -C "dbctl river" 2>/dev/null | grep -F "key=ack:$REQ_ID " || true)"
+  # Kind-filtered history (unfiltered top-8 drowns rare jobs
+  # under constant sweep completions).
+  ACK="$("$FLYBIN" ssh console -a "$FLY_APP" -C "dbctl river miniapp.job" 2>/dev/null | grep -F "key=ack:$REQ_ID " || true)"
   if [ -n "$ACK" ] && printf '%s' "$ACK" | grep -q "state=completed " \
     && printf '%s' "$ACK" | grep -q "attempt=1 "; then
     break
