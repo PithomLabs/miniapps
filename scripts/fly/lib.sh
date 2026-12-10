@@ -53,9 +53,11 @@ fly_scrub() {
   local flybin ident handle expr="cat"
   flybin="$(fly_bin)" || { cat; return 0; }
   ident="$("$flybin" auth whoami 2>/dev/null | head -1 | tr -d '\r\n')"
-  handle=""
-  if [ -n "${FLY_SCRUB_HANDLE:-}" ]; then
-    handle="$FLY_SCRUB_HANDLE"
+  handle="${FLY_SCRUB_HANDLE:-}"
+  if [ -z "$handle" ]; then
+    # Best-effort: our own sprite's Organization field (the
+    # account-specific handle the API echoes in objects).
+    handle="$("$flybin" sprites info -s "$FLY_SPRITE" -o "$FLY_ORG" 2>/dev/null | awk '/^Organization:/ {print $2}' | tr -d '\r\n')"
   fi
   if [ -n "$ident" ]; then
     # Escape for sed (identity may contain . @ + -).
@@ -69,6 +71,26 @@ fly_scrub() {
     expr="$expr | sed -e 's/$esc2/[handle-redacted]/g'"
   fi
   eval "$expr"
+}
+
+# scrub_staged removes staged secret VALUES from a stream
+# (stdin -> stdout), replacing each with [redacted]. Values
+# come from the 0600 staging file (never argv); replacement is
+# exact fixed-string (python, no shell interpolation).
+scrub_staged() {
+  python3 -c '
+import json, sys
+try:
+    staged = json.load(open(sys.argv[1]))
+except Exception:
+    sys.stdout.write(sys.stdin.read())
+    sys.exit(0)
+text = sys.stdin.read()
+for v in staged.values():
+    if isinstance(v, str) and len(v) >= 16:
+        text = text.replace(v, "[redacted]")
+sys.stdout.write(text)
+' "$FLY_DIR/tokens.json"
 }
 
 # secret_scan fails when a file contains credential-shaped

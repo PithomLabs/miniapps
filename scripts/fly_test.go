@@ -27,7 +27,7 @@ case "$1 $2" in
   "apps create") echo "created";;
   "apps destroy") echo "destroyed";;
   "sprites list") printf '%s' "${STUB_SPRITES:-}";;
-  "sprites info") echo "URL: ${STUB_SPRITE_URL:-https://stub-test.sprites.app}";;
+  "sprites info") printf 'Name: stub-sprite\nOrganization: %s\nURL: %s\n' "${STUB_HANDLE:-stub-handle-000}" "${STUB_SPRITE_URL:-https://stub-test.sprites.app}";;
   "sprites exec") if printf '%s' "$*" | grep -q "services get"; then printf '%s' "${STUB_SERVICE:-}"; elif printf '%s' "$*" | grep -q "sha256sum"; then printf '%s' "${STUB_SHA:-}"; else printf '%s' "${STUB_EXEC:-}"; fi;;
   "sprites config") echo "url-auth updated";;
   "sprites destroy") echo "sprite destroyed";;
@@ -140,12 +140,16 @@ func TestFlySecretScan(t *testing.T) {
 	mustWrite(clean, "all clear\n")
 }
 
-// Scrub removes the authenticated identity from a stream.
+// Scrub removes the authenticated identity AND the Sprites
+// account handle (auto-resolved from our sprite's info) from a
+// stream. Regression: sprites info once leaked the handle into
+// a WP6 transcript (caught pre-commit, file deleted).
 func TestFlyScrub(t *testing.T) {
 	flybin, _ := writeStub(t)
 	flyEnv(t, flybin)
 	t.Setenv("STUB_IDENTITY", "owner-test@example.invalid")
-	cmd := exec.Command("bash", "-c", `. fly/lib.sh; printf 'login owner-test@example.invalid ok\n' | fly_scrub`)
+	t.Setenv("STUB_HANDLE", "handle-test-000")
+	cmd := exec.Command("bash", "-c", `. fly/lib.sh; printf 'login owner-test@example.invalid org handle-test-000 ok\n' | fly_scrub`)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatal(err)
@@ -153,8 +157,11 @@ func TestFlyScrub(t *testing.T) {
 	if strings.Contains(string(out), "owner-test@example.invalid") {
 		t.Fatalf("identity not scrubbed: %q", out)
 	}
-	if !strings.Contains(string(out), "redacted") {
-		t.Fatalf("no redaction marker: %q", out)
+	if strings.Contains(string(out), "handle-test-000") {
+		t.Fatalf("handle not scrubbed: %q", out)
+	}
+	if strings.Count(string(out), "redacted") < 2 {
+		t.Fatalf("want 2 redaction markers: %q", out)
 	}
 }
 
@@ -239,11 +246,40 @@ func TestFlyProofHarness(t *testing.T) {
 	if _, code := runFly(t, "proof.sh", "bogus"); code != 2 {
 		t.Errorf("unknown battery exit=%d (want 2)", code)
 	}
-	if _, code := runFly(t, "proof.sh", "conversation"); code != 3 {
-		t.Errorf("unimplemented battery exit=%d (want 3)", code)
+	// Implemented batteries dispatch (they fail here only
+	// because the fixture URLs are unroutable — the point is
+	// they ATTEMPT, exit != 3).
+	if _, code := runFly(t, "proof.sh", "conversation"); code == 3 || code == 0 {
+		t.Errorf("implemented battery exit=%d (want nonzero, not 3)", code)
 	}
 	if _, code := runFly(t, "proof.sh", "lifecycle", t.TempDir()); code != 3 {
 		t.Errorf("unimplemented+evidence exit=%d (want 3)", code)
+	}
+	if _, code := runFly(t, "proof.sh", "classes"); code != 3 {
+		t.Errorf("unimplemented battery exit=%d (want 3)", code)
+	}
+}
+
+// scrub_staged removes staged values; missing staging passes
+// through (backstop: secret_scan still applies downstream).
+func TestFlyScrubStaged(t *testing.T) {
+	flybin, _ := writeStub(t)
+	flyEnv(t, flybin)
+	dir := os.Getenv("FLY_DIR_OVERRIDE")
+	staged := `{"agent_bootstrap":"BOOTSTRAP-VALUE-000000000000000001","wake_bearer":"WAKE-VALUE-000000000000000000000002","ui_service":"x","ui_session":"y"}`
+	if err := os.WriteFile(filepath.Join(dir, "tokens.json"), []byte(staged), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", "-c", `. fly/lib.sh; printf 'a BOOTSTRAP-VALUE-000000000000000001 b WAKE-VALUE-000000000000000000000002 c\n' | scrub_staged`)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "VALUE-000") {
+		t.Fatalf("staged value survives: %q", out)
+	}
+	if strings.Count(string(out), "[redacted]") != 2 {
+		t.Fatalf("want 2 redactions: %q", out)
 	}
 }
 

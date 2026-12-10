@@ -17,11 +17,12 @@ SPRITE_URL="$(fly_state_get deployed sprite_url)" || { fly_err "deployed record 
 
 run_battery() {
   case "$BATTERY" in
-    conversation) fly_err "battery conversation lands in WP6 (D-FLY-06)"; return 3 ;;
-    lifecycle) fly_err "battery lifecycle lands in WP7 (D-FLY-07)"; return 3 ;;
-    classes) fly_err "battery classes lands in WP8 (D-FLY-08)"; return 3 ;;
+    conversation|lifecycle|classes) ;;
     *) fly_err "unknown battery: $BATTERY (want conversation|lifecycle|classes)"; return 2 ;;
   esac
+  local driver="$HERE/batteries/$BATTERY.sh"
+  [ -x "$driver" ] || { fly_err "battery $BATTERY not implemented yet"; return 3; }
+  "$driver" "$UI" "$SPRITE_URL"
 }
 
 if [ -z "$EVDIR" ]; then
@@ -40,7 +41,7 @@ if [ "$code" = 3 ]; then
   fly_err "battery not implemented (not a pass — see above)"
   exit 3
 fi
-fly_scrub <"$TMPD/raw.log" >"$TMPD/clean.log"
+fly_scrub <"$TMPD/raw.log" | scrub_staged >"$TMPD/clean.log"
 secret_scan "$TMPD/clean.log" || exit 2
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 cp "$TMPD/clean.log" "$EVDIR/proof-$BATTERY-$STAMP.log"

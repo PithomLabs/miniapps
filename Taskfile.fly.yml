@@ -27,7 +27,7 @@ tasks:
   proof:
     desc: Run one hosted acceptance battery (conversation|lifecycle|classes) with scrubbed evidence capture
     cmds:
-      - ./scripts/fly/proof.sh "{{.CLI_ARGS}}"
+      - ./scripts/fly/proof.sh {{.CLI_ARGS}}
 
   stop:
     desc: Stop the Machine after proving no Agent run is active (preserves app, sprite, database, evidence)
