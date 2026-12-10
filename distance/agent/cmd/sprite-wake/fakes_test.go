@@ -108,6 +108,15 @@ func fakeAgent(t *testing.T, mode, rec, bootstrap, bearer string) string {
 	switch {
 	case mode == "fenced":
 		body += "exit 2\n"
+	case mode == "envaudit":
+		// Report env var NAMES only (never values — presence
+		// proofs must not exfiltrate even synthetic secrets),
+		// plus whether the bootstrap value matches expectation.
+		// Absolute tool paths: the audited child intentionally
+		// has no PATH (allowlist carries no PATH entry).
+		body += "/usr/bin/env | /usr/bin/cut -d= -f1 | LC_ALL=C /usr/bin/sort | /usr/bin/uniq -c > " + rec + "\n"
+		body += "echo \"bootstrap-match:$([ \"$DISTANCE_AGENT_BOOTSTRAP\" = \"" + bootstrap + "\" ] && echo yes || echo no)\" >> " + rec + "\n"
+		body += "exit 0\n"
 	case mode == "grandchild":
 		// A background grandchild (model-subprocess shape) plus
 		// a foreground sleep (keeps the agent alive for the kill).

@@ -135,6 +135,14 @@ func loadConfig(configPath, bind string, port int, coreURL, tenant, agentBin,
 	if bootstrapEnv == "" || claimedBy == "" {
 		return cfg, fmt.Errorf("--bootstrap-env and --claimed-by required")
 	}
+	// The bootstrap name becomes a literal `NAME=value` child
+	// entry: it must be a safe identifier (a `=` or whitespace
+	// would corrupt the join or smuggle extra entries).
+	for i, c := range bootstrapEnv {
+		if c != '_' && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') && (i == 0 || c < '0' || c > '9') {
+			return cfg, fmt.Errorf("--bootstrap-env must be [A-Za-z_][A-Za-z0-9_]*")
+		}
+	}
 	if maxInflight < 1 {
 		return cfg, fmt.Errorf("--max-inflight must be >= 1")
 	}

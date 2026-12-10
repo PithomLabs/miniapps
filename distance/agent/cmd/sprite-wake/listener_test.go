@@ -384,6 +384,91 @@ func TestFencedExitReleasesHold(t *testing.T) {
 	}
 }
 
+// Child environment isolation (Finding 1): with a polluted
+// parent (service bearer, unrelated secret, deployment
+// credential, proxy vars, unknown junk, and a CONFLICTING
+// bootstrap value), a wake through the REAL production spawn
+// path yields a child whose environment is exactly the
+// allowlist: one bootstrap entry with the configured value.
+// Names are audited (never values); the bootstrap value itself
+// is compared inside the child to a yes/no verdict.
+func TestChildEnvAllowlisted(t *testing.T) {
+	t.Setenv("SERVICE_WAKE_BEARER", "sentinel-service-bearer")
+	t.Setenv("UNRELATED_API_SECRET", "sentinel-unrelated")
+	t.Setenv("DEPLOYMENT_DB_CREDENTIAL", "sentinel-deploy")
+	t.Setenv("HTTP_PROXY", "http://sentinel-proxy.invalid:8080")
+	t.Setenv("HTTPS_PROXY", "http://sentinel-proxy.invalid:8080")
+	t.Setenv("Z_UNKNOWN_JUNK", "sentinel-junk")
+	t.Setenv("DISTANCE_AGENT_BOOTSTRAP", "sentinel-PARENT-VALUE (must not win)")
+	t.Setenv("PATH", "/sentinel/bin:"+os.Getenv("PATH"))
+	ft, sock := newFakeTasks(t)
+	rec := filepath.Join(t.TempDir(), "rec")
+	want := "synthetic-child-bootstrap-audit-value-00"
+	cfg := testConfig(t, sock, fakeAgent(t, "envaudit", rec, want, "unused"))
+	cfg.Bootstrap = want
+	l := testListener(t, cfg, ft)
+	if got := wake(t, l.Routes(), cfg.WakeBearer, `{"run_id":"env-audit-1"}`); got.Code != 202 {
+		t.Fatalf("wake: %d", got.Code)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		raw, _ := os.ReadFile(rec)
+		if strings.Contains(string(raw), "bootstrap-match:") {
+			names := map[string]int{}
+			for _, line := range strings.Split(string(raw), "\n") {
+				if strings.HasPrefix(line, "bootstrap-match:") {
+					if !strings.HasSuffix(line, "yes") {
+						t.Fatalf("bootstrap value wrong: %q", line)
+					}
+					continue
+				}
+				f := strings.Fields(line)
+				if len(f) != 2 {
+					continue
+				}
+				var n int
+				fmt.Sscanf(f[0], "%d", &n)
+				names[f[1]] = n
+			}
+			// Bootstrap present exactly once (parent's
+			// conflicting value cannot leak or duplicate).
+			if names["DISTANCE_AGENT_BOOTSTRAP"] != 1 {
+				t.Fatalf("bootstrap entries: %d (want exactly 1)", names["DISTANCE_AGENT_BOOTSTRAP"])
+			}
+			// Every planted parent secret absent.
+			for _, no := range []string{"SERVICE_WAKE_Bearer", "UNRELATED_API_SECRET",
+				"DEPLOYMENT_DB_CREDENTIAL", "HTTP_PROXY", "HTTPS_PROXY",
+				"Z_UNKNOWN_JUNK", "PATH"} {
+				if _, ok := names[no]; ok {
+					t.Fatalf("parent %s leaked into child env", no)
+				}
+			}
+			// Nothing else inherited: the only other name a
+			// POSIX shell reports is its self-synthesized PWD
+			// (proven: `env -i sh -c env` still prints PWD).
+			for name := range names {
+				if name != "DISTANCE_AGENT_BOOTSTRAP" && name != "PWD" {
+					t.Fatalf("unexpected inherited name: %q (%v)", name, names)
+				}
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("audit child never ran")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// buildChildEnv is pure and minimal by construction.
+func TestBuildChildEnvMinimal(t *testing.T) {
+	cfg := Config{BootstrapEnv: "BOOT_TEST_X", Bootstrap: "v-test-1"}
+	env := buildChildEnv(cfg)
+	if len(env) != 1 || env[0] != "BOOT_TEST_X=v-test-1" {
+		t.Fatalf("child env: %q", env)
+	}
+}
+
 // Task names are unique, URL-safe, and bounded.
 func TestTaskName(t *testing.T) {
 	a, b := taskName("run-1"), taskName("run-1")

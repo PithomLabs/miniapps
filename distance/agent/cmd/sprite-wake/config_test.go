@@ -104,6 +104,15 @@ func TestLoadConfigRefusals(t *testing.T) {
 		"missing-config": func(cp *string, _ *string, _ *int, _ *string, _ *string, _ *string, _ *string, _ *string, _ *string, _ *string, _ *int, _ *time.Duration, _ *time.Duration, _ *time.Duration, _ *string, _ *time.Duration) {
 			*cp = "/nonexistent/wake.json"
 		},
+		"bootstrap-name-equals": func(_ *string, _ *string, _ *int, _ *string, _ *string, _ *string, _ *string, _ *string, be *string, _ *string, _ *int, _ *time.Duration, _ *time.Duration, _ *time.Duration, _ *string, _ *time.Duration) {
+			*be = "A=B"
+		},
+		"bootstrap-name-space": func(_ *string, _ *string, _ *int, _ *string, _ *string, _ *string, _ *string, _ *string, be *string, _ *string, _ *int, _ *time.Duration, _ *time.Duration, _ *time.Duration, _ *string, _ *time.Duration) {
+			*be = "MY VAR"
+		},
+		"bootstrap-name-digit": func(_ *string, _ *string, _ *int, _ *string, _ *string, _ *string, _ *string, _ *string, be *string, _ *string, _ *int, _ *time.Duration, _ *time.Duration, _ *time.Duration, _ *string, _ *time.Duration) {
+			*be = "9LIVES"
+		},
 	}
 	for name, mut := range cases {
 		cp, b, p, cu, tn, bn, ms, dg, be, cb, mi, mr, te, hb, ts, sw := base()

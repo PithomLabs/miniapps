@@ -9,7 +9,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -129,11 +128,12 @@ func (l *Listener) handleWake(w http.ResponseWriter, r *http.Request) {
 	// Backstop: supervision never wedges on I/O, even if a
 	// grandchild outruns the group kill by forking mid-teardown.
 	cmd.WaitDelay = 5 * time.Second
-	// The child inherits the service environment (non-secret by
-	// construction — secrets live in the 0600 config file, never
-	// in service env) plus its own drain credential under the
-	// configured name. The WAKE bearer never enters the child.
-	cmd.Env = append(os.Environ(), l.cfg.BootstrapEnv+"="+l.cfg.Bootstrap)
+	// The child gets EXACTLY the allowlisted environment
+	// (buildChildEnv) — never the service environment. Secrets
+	// hygiene by construction: the wake bearer, proxy vars, and
+	// any future service-side secret cannot leak into a process
+	// whose environment is built from scratch.
+	cmd.Env = buildChildEnv(l.cfg)
 	cmd.Stdout, cmd.Stderr = l.log.Writer(), l.log.Writer()
 	if err := cmd.Start(); err != nil {
 		cancel()
@@ -193,6 +193,28 @@ func (l *Listener) supervise(cmd *exec.Cmd, cancel context.CancelFunc, task stri
 			}
 		}
 	}
+}
+
+// buildChildEnv constructs the Agent child's complete
+// environment from an explicit allowlist. The allowlist has
+// exactly one entry (audited 2026-12-10 against the agent
+// binary: its only environment read is the bootstrap value
+// under the configured name; it spawns no subprocesses, uses
+// no temp/home/cache paths, and needs no proxy/TLS overrides
+// — its Core target is fixed HTTPS direct, never proxied):
+//
+//   - <BootstrapEnv>=<Bootstrap>: the agent's drain credential,
+//     supplied explicitly and exactly once.
+//
+// Deliberately absent: the wake-service bearer (service-only
+// auth material), HTTP(S)_PROXY/NO_PROXY (the agent HTTP client
+// uses http.DefaultTransport, which honors them — inherited
+// proxy config would reroute authenticated callbacks),
+// PATH/HOME/TZ/LANG (no subprocess or locale/temp use), and
+// everything else in the service environment, present or
+// future. os.Environ() must never appear in this path.
+func buildChildEnv(cfg Config) []string {
+	return []string{cfg.BootstrapEnv + "=" + cfg.Bootstrap}
 }
 
 // authToken extracts the bearer token (empty unless exactly
