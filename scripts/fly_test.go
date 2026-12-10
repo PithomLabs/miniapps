@@ -32,8 +32,8 @@ case "$1 $2" in
   "sprites file") echo "pushed";;
   "sprites api") printf '%s' "${STUB_API:-}";;
   "sprites create") echo "sprite created";;
-  "secrets import") cat > "$STUB_SECRET_STDIN"; echo "imported";;
-  "secrets list") echo "${STUB_SECRETS:-[]}";;
+  "secrets import") case "$*" in *"-o "*) echo "stub: unknown shorthand flag: 'o'" >&2; exit 1;; esac; cat > "$STUB_SECRET_STDIN"; echo "imported";;
+  "secrets list") case "$*" in *"-o "*) echo "stub: unknown shorthand flag: 'o'" >&2; exit 1;; esac; echo "${STUB_SECRETS:-[]}";;
   "machine list") echo "${STUB_MACHINES:-[]}";;
   "machine stop") echo "stopped $3";;
   "platform regions") echo "${STUB_REGIONS:-iad sin}";;

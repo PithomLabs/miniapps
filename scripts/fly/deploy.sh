@@ -28,7 +28,7 @@ trap 'rm -rf "$TMPD"' EXIT INT TERM
 echo "fly:deploy: app ok: $FLY_APP" >&2
 
 # --- 2. Secrets present (names only) ---
-have="$("$FLYBIN" secrets list -a "$FLY_APP" -o "$FLY_ORG" --json 2>/dev/null | python3 -c 'import json,sys; print(" ".join(sorted(s["Name"] for s in json.load(sys.stdin))))' 2>/dev/null || true)"
+have="$("$FLYBIN" secrets list -a "$FLY_APP" --json 2>/dev/null | python3 -c 'import json,sys; print(" ".join(sorted(s["Name"] for s in json.load(sys.stdin))))' 2>/dev/null || true)"
 for n in $FLY_SECRETS_OWNER; do
   case " $have " in *" $n "*) ;; *) fly_err "secret missing: $n (re-run task fly:owner-bind)"; exit 2 ;; esac
 done
@@ -117,7 +117,7 @@ echo "fly:deploy: egress policy — narrowing to $COREHOST where supported" >&2
 # (the exact rule-set shape is verified live against the API then).
 
 # --- 10. Wake URL secret (Machine restarts into remote-wake mode) ---
-printf 'DISTANCE_SPRITE_WAKE_URL=%s\n' "$SPRITE_URL" | "$FLYBIN" secrets import -a "$FLY_APP" -o "$FLY_ORG" >/dev/null || exit 2
+printf 'DISTANCE_SPRITE_WAKE_URL=%s\n' "$SPRITE_URL" | "$FLYBIN" secrets import -a "$FLY_APP" >/dev/null || exit 2
 echo "fly:deploy: wake URL secret set (machine restarting)" >&2
 deadline=$((SECONDS + 180))
 until curl -fsS --max-time 5 "$ui/readyz" >/dev/null 2>&1; do

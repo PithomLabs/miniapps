@@ -134,7 +134,7 @@ fi
   printf 'DISTANCE_UI_SERVICE_TOKEN=%s\n' "$SVC"
   printf 'DISTANCE_UI_SESSION_SECRET=%s\n' "$SESS"
   printf 'DISTANCE_SPRITE_WAKE_TOKEN=%s\n' "$WAKE"
-} | "$FLYBIN" secrets import -a "$FLY_APP" -o "$FLY_ORG" >/dev/null || {
+} | "$FLYBIN" secrets import -a "$FLY_APP" >/dev/null || {
   fly_err "fly secrets import failed (safe to retry — staging is stable)"
   exit 2
 }
