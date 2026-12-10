@@ -26,7 +26,7 @@ func validLoadArgs(t *testing.T) (model, digest, bin, cfg string) {
 		t.Fatal(err)
 	}
 	cfg = filepath.Join(dir, "wake.json")
-	js := `{"wake_bearer":"WAKE-BEARER-TEST-000000000000000000","agent_bootstrap":"BOOTSTRAP-TEST-00000000000000000000"}`
+	js := `{"wake_bearer":"synthetic-wake-bearer-test-value-0000","agent_bootstrap":"synthetic-bootstrap-test-value-00000"}`
 	if err := os.WriteFile(cfg, []byte(js), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestLoadConfigRefusals(t *testing.T) {
 func TestLoadFileConfigHardening(t *testing.T) {
 	dir := t.TempDir()
 	world := filepath.Join(dir, "world.json")
-	js := `{"wake_bearer":"WAKE-BEARER-TEST-000000000000000000","agent_bootstrap":"BOOTSTRAP-TEST-00000000000000000000"}`
+	js := `{"wake_bearer":"synthetic-wake-bearer-test-value-0000","agent_bootstrap":"synthetic-bootstrap-test-value-00000"}`
 	if err := os.WriteFile(world, []byte(js), 0o644); err != nil {
 		t.Fatal(err)
 	}

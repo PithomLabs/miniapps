@@ -103,7 +103,7 @@ func TestAgentProxyRelay(t *testing.T) {
 	}
 	req := httptest.NewRequest("POST", "/_agent/v1/t/acme/runs/r1/proposals?dry=1",
 		strings.NewReader(`{"proposal":"x"}`))
-	req.Header.Set("Authorization", "Bearer AGENT-BOOTSTRAP-000")
+	req.Header.Set("Authorization", "Bearer synthetic-agent-test-value")
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, req)
@@ -116,7 +116,7 @@ func TestAgentProxyRelay(t *testing.T) {
 	if gotMethod != "POST" || gotPath != "/v1/t/acme/runs/r1/proposals" || gotQuery != "dry=1" {
 		t.Fatalf("request line mangled: %s %s?%s", gotMethod, gotPath, gotQuery)
 	}
-	if gotAuth != "Bearer AGENT-BOOTSTRAP-000" {
+	if gotAuth != "Bearer synthetic-agent-test-value" {
 		t.Fatalf("Authorization mangled: %q", gotAuth)
 	}
 	if strings.Contains(gotAuth, "SERVICE-TOKEN") {
@@ -144,7 +144,7 @@ func TestAgentProxyNoChase(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest("POST", "/_agent/v1/drain", strings.NewReader(`{}`))
-	req.Header.Set("Authorization", "Bearer AGENT-BOOTSTRAP-000")
+	req.Header.Set("Authorization", "Bearer synthetic-agent-test-value")
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadGateway || hits != 1 {

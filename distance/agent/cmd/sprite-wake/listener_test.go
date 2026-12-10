@@ -35,7 +35,7 @@ func testListener(t *testing.T, cfg Config, ft *fakeTasks) *Listener {
 func TestWakeAuth(t *testing.T) {
 	ft, sock := newFakeTasks(t)
 	rec := filepath.Join(t.TempDir(), "rec")
-	cfg := testConfig(t, sock, fakeAgent(t, "ok", rec, "BOOTSTRAP-TEST-00000000000000000000", "WAKE-BEARER-TEST-000000000000000000"))
+	cfg := testConfig(t, sock, fakeAgent(t, "ok", rec, "synthetic-bootstrap-test-value-00000", "synthetic-wake-bearer-test-value-0000"))
 	l := testListener(t, cfg, ft)
 	h := l.Routes()
 	b := cfg.WakeBearer
@@ -45,7 +45,7 @@ func TestWakeAuth(t *testing.T) {
 		want   int
 	}{
 		{"missing", "", 401},
-		{"wrong", "Bearer WRONG-00000000000000000000000000", 401},
+		{"wrong", "Bearer wrong-synthetic-test-credential-00", 401},
 		{"short", "Bearer short", 401},
 		{"wrong-scheme", "Token " + b, 401},
 		{"bare", b, 401},
@@ -111,7 +111,7 @@ func TestListenerRoutes(t *testing.T) {
 func TestWakeSpawnShape(t *testing.T) {
 	ft, sock := newFakeTasks(t)
 	rec := filepath.Join(t.TempDir(), "rec")
-	boot, bear := "BOOTSTRAP-TEST-00000000000000000000", "WAKE-BEARER-TEST-000000000000000000"
+	boot, bear := "synthetic-bootstrap-test-value-00000", "synthetic-wake-bearer-test-value-0000"
 	cfg := testConfig(t, sock, fakeAgent(t, "ok", rec, boot, bear))
 	l := testListener(t, cfg, ft)
 	got := wake(t, l.Routes(), bear, `{"tenant":"EVIL-TENANT","run_id":"run-9"}`)

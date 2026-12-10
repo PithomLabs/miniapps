@@ -61,14 +61,14 @@ func TestNewRemoteRedirectRefused(t *testing.T) {
 	defer first.Close()
 	// Swap the validated base for loopback servers (validation
 	// is pinned above; here only redirect behavior is under test).
-	c, err := NewRemote("https://edge.invalid/_agent", "boot-SECRET-1", time.Second)
+	c, err := NewRemote("https://edge.invalid/_agent", "boot-value-1", time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.base.Scheme = "http"
 	c.base.Host = strings.TrimPrefix(first.URL, "http://")
 	c.base.Path = ""
-	err = c.do(t.Context(), "POST", "/v1/drain", "boot-SECRET-1", map[string]any{}, nil)
+	err = c.do(t.Context(), "POST", "/v1/drain", "boot-value-1", map[string]any{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "redirects refused") {
 		t.Fatalf("redirect not refused: %v", err)
 	}

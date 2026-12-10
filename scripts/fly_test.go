@@ -272,16 +272,17 @@ func TestFlyScrubStaged(t *testing.T) {
 	flybin, _ := writeStub(t)
 	flyEnv(t, flybin)
 	dir := os.Getenv("FLY_DIR_OVERRIDE")
-	staged := `{"agent_bootstrap":"BOOTSTRAP-VALUE-000000000000000001","wake_bearer":"WAKE-VALUE-000000000000000000000002","ui_service":"x","ui_session":"y"}`
+	staged := `{"agent_bootstrap":"synthetic-bootstrap-fixture-value-01","wake_bearer":"synthetic-wake-fixture-value-000002","ui_service":"x","ui_session":"y"}`
 	if err := os.WriteFile(filepath.Join(dir, "tokens.json"), []byte(staged), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("bash", "-c", `. fly/lib.sh; printf 'a BOOTSTRAP-VALUE-000000000000000001 b WAKE-VALUE-000000000000000000000002 c\n' | scrub_staged`)
+	cmd := exec.Command("bash", "-c", `. fly/lib.sh; printf 'a synthetic-bootstrap-fixture-value-01 b synthetic-wake-fixture-value-000002 c\n' | scrub_staged`)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(out), "VALUE-000") {
+	if strings.Contains(string(out), "synthetic-bootstrap-fixture-value-01") ||
+		strings.Contains(string(out), "synthetic-wake-fixture-value-000002") {
 		t.Fatalf("staged value survives: %q", out)
 	}
 	if strings.Count(string(out), "[redacted]") != 2 {
