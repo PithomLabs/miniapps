@@ -4,11 +4,12 @@ ID: D-FLY-08
 Phase: FLY
 Title: Hosted A-D, restart, evidence, PR
 Owner: agent
-State: todo
+State: review
 Depends-On: D-FLY-07
 Evidence:
   - plans/evidence/d-fly-08/hosted-proof.json
-Labels: UNPROVEN
+  - plans/evidence/d-fly-08/proof-classes-20261210-052116.log
+Labels: PROVEN
 
 ## Approach
 
@@ -19,7 +20,7 @@ one PR, CI green, STOP unmerged. No P6.
 
 ## Acceptance
 
-1. [ ] A–D pass on the hosted Machine.
-2. [ ] State survives Machine restart.
-3. [ ] P2–P5 green, v1 byte-identical, CI local-only.
+1. [x] A–D pass on the hosted Machine.
+2. [x] State survives Machine restart.
+3. [x] P2–P5 green, v1 byte-identical, CI local-only.
 4. [ ] PR review-ready, green, unmerged; resources running.

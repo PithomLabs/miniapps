@@ -63,7 +63,7 @@
 | D-FLY-05 | Provision 1+1+1, deploy, verify paths | done | plans/evidence/d-fly-05/deploy-proof.json |
 | D-FLY-06 | Browser-to-Sprite 12-step proof | done | plans/evidence/d-fly-06/conversation-proof.json |
 | D-FLY-07 | Warm/cold wake + task-leak audit | done | plans/evidence/d-fly-07/lifecycle-proof.json |
-| D-FLY-08 | Hosted A-D, restart, evidence, PR | todo | plans/evidence/d-fly-08/hosted-proof.json |
+| D-FLY-08 | Hosted A-D, restart, evidence, PR | review | plans/evidence/d-fly-08/hosted-proof.json |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
 P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only
