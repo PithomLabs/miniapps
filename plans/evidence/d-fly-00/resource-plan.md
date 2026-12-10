@@ -1,7 +1,9 @@
 # WP0 resource plan (D-FLY-00)
 
 Base: `9766a29f` (PR #8 merge, verified exact).
-Org: `personal` (owner correction; was `pithomlabs` in draft).
+Org: `personal` for Fly apps/machines; Sprites API reports the
+same account as `isagani-mendoza` (observed in sprite object —
+WP4/WP5 scripts pass each surface its working slug explicitly).
 
 ## Target resources (all new; never adopt)
 
@@ -9,14 +11,15 @@ Org: `personal` (owner correction; was `pithomlabs` in draft).
 |---|---|---|
 | Fly App | 1 new, distinct name (e.g. `distance-ref-live`) | Verify name free at creation; existing `miniapp-demo`, `miniapp-prod`, `miniapps`, `studio-hosted-runner` are unrelated |
 | Machine | 1 × `shared-cpu-1x`/256MB | Start here; grow only on measured RSS/OOM evidence |
-| Region | `sin` pending Neon branch region | Nearest-suitable rule; confirm at owner-bind |
+| Region | `iad` (Ashburn, N. Virginia) | Owner-confirmed: Neon is N. Virginia; Machine pinned to `iad` |
+| Sprite region | platform-placed (not selectable) | Neither CLI exposes region; sprite object has no region field; observed + recorded at WP5 |
 | Sprite | 1 new, distinct name (e.g. `distance-ref-agent`) | Existing `hello`, `miniapps` unrelated; verify free |
 | Neon branch | 1 disposable test branch, synthetic-only lineage | Owner provides DSN at `fly:owner-bind`; fail closed on production lineage |
 | UI hostname | 1 public (`<app>.fly.dev`) | HTTPS only; Core never exposed |
 
 ## Cost (observed pricing page, 2026-12-10)
 
-- `shared-cpu-1x`/256MB: $2.19/mo Ashburn; **$2.78/mo Singapore** (×1.269).
+- `shared-cpu-1x`/256MB: **$2.19/mo Ashburn** (×1.000).
 - Sprite: metered per-second while active, **$0 while idle** (exact rate observed in final report).
 - No volumes, no second region, no replicas. Neon branch: existing project capacity (no new project).
 - Estimated steady state: **< $5/mo** while resources run; autostop stays off during proof by design.
