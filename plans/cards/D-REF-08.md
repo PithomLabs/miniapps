@@ -2,13 +2,17 @@
 
 ID: D-REF-08
 Phase: REF
-Title: Acceptance + diagram + report + PR
+Title: Acceptance + report + PR
 Owner: agent
-State: todo
+State: done
 Depends-On: D-REF-07
 Evidence:
   - plans/evidence/d-ref-08/acceptance-proof.json
-Labels: UNPROVEN
+  - plans/evidence/d-ref-08/architecture.md
+  - plans/evidence/d-ref-08/gates-integration-v1.log
+  - plans/evidence/d-ref-08/gates-lifecycle-v1.log
+  - plans/evidence/d-ref-08/gates-fresh-v1.log
+Labels: PROVEN
 
 ## Approach
 
@@ -19,7 +23,7 @@ unmerged. No P6, no merge, no provision, no spend.
 
 ## Acceptance
 
-1. [ ] Every gate green on the tested SHA; P2–P5 unweakened.
-2. [ ] v1 contract untouched (byte-identical).
-3. [ ] Report + diagram honest (no live claims from fakes).
+1. [x] Every gate green on the tested SHA; P2–P5 unweakened.
+2. [x] v1 contract untouched (byte-identical).
+3. [x] Report + diagram honest (no live claims from fakes).
 4. [ ] PR review-ready with green CI; human gate respected.
