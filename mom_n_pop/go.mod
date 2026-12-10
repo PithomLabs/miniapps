@@ -1,5 +1,10 @@
 module github.com/PithomLabs/miniapps/mom_n_pop
 
+// Go floor 1.27.3 is FORCED by the drift-gated mirrors (kernel/t1
+// declare go 1.27.3 upstream; tidy maintains the graph maximum).
+// Same sandbox consequence as mom-n-pop (see its go.mod): FullLoop
+// N/A by mechanism until the E-followup. No loop test covers this
+// tree (only mom-n-pop + golden ever loop-validated).
 go 1.27.3
 
 require (

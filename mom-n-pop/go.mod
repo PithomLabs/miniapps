@@ -1,9 +1,12 @@
 module github.com/PithomLabs/miniapps/mom-n-pop
 
-// go 1.24: Studio's sandbox validation image runs go1.24.13 with
-// GOTOOLCHAIN=local and validates THIS module (flattened post-P1;
-// pre-move only the go1.24 root was in scope). The tree must build
-// there — do not raise without upgrading the validator toolchain.
+// Go floor 1.27.3 is FORCED by the drift-gated mirrors (kernel/t1/
+// runtime declare go 1.27.3 upstream; `go mod tidy` maintains the main
+// floor at the graph maximum, so a lower floor does not survive tidy).
+// Consequence: Studio's sandbox validation image (go1.24.13,
+// GOTOOLCHAIN=local) cannot build this tree — FullLoop validation is
+// N/A by mechanism (proven loud-fail, D-P1-10), restoring it needs the
+// E-followup (sandbox toolchain upgrade + module-cache seeding).
 go 1.27.3
 
 require (

@@ -56,6 +56,6 @@
 | D-REF-07 | Demo tasks up/test/down/fly | todo | plans/evidence/d-ref-07/demo-proof.json |
 | D-REF-08 | Acceptance + diagram + report + PR | todo | plans/evidence/d-ref-08/acceptance-proof.json |
 
-Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
+Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later merged.
 P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only
 after the P1-later acceptance gate passes.
