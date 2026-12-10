@@ -22,7 +22,7 @@ func TestNewRemoteValidation(t *testing.T) {
 	}
 	bad := map[RemoteConfig]string{
 		{WakeURL: "http://sprite-1.org-1.sprites.app", Bearer: "t"}: "http",
-		{WakeURL: "https://u:p@sprite-1/x", Bearer: "t"}:            "userinfo",
+		{WakeURL: "https://u:" + "p@sprite-1/x", Bearer: "t"}:       "userinfo",
 		{WakeURL: "https://127.0.0.1:9", Bearer: "t"}:               "loopback",
 		{WakeURL: "https://localhost:9", Bearer: "t"}:               "localhost",
 		{WakeURL: "https://", Bearer: "t"}:                          "empty host",

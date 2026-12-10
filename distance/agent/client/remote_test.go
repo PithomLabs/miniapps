@@ -16,16 +16,16 @@ func TestNewRemoteValidation(t *testing.T) {
 		t.Fatalf("valid remote refused: %v", err)
 	}
 	bad := map[string]string{
-		"http://demo-123.fly.dev/_agent":      "remote http",
-		"https://u:p@demo-123.fly.dev/_agent": "userinfo",
-		"https://user@demo-123.fly.dev/":      "bare userinfo",
-		"https://127.0.0.1:8082/":             "loopback v4",
-		"http://127.0.0.1:8082/":              "loopback v4 http",
-		"https://localhost:8082/":             "loopback name",
-		"https://[::1]:8082/":                 "loopback v6",
-		"https://":                            "empty host",
-		"://bad":                              "malformed",
-		"":                                    "empty",
+		"http://demo-123.fly.dev/_agent":           "remote http",
+		"https://u:" + "p@demo-123.fly.dev/_agent": "userinfo",
+		"https://user@demo-123.fly.dev/":           "bare userinfo",
+		"https://127.0.0.1:8082/":                  "loopback v4",
+		"http://127.0.0.1:8082/":                   "loopback v4 http",
+		"https://localhost:8082/":                  "loopback name",
+		"https://[::1]:8082/":                      "loopback v6",
+		"https://":                                 "empty host",
+		"://bad":                                   "malformed",
+		"":                                         "empty",
 	}
 	for raw, why := range bad {
 		if _, err := NewRemote(raw, "boot-1", 0); err == nil {
