@@ -3,6 +3,7 @@ package scripts
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,6 +90,48 @@ func TestFlyStubParses(t *testing.T) {
 	if out, err := exec.Command("bash", "-n", flybin).CombinedOutput(); err != nil {
 		t.Fatalf("stub syntax: %v\n%s", err, out)
 	}
+}
+
+// stubNeon is a fake neon CLI (written per-test, never shipped):
+// serves fixture JSON for projects/endpoints/branches via
+// STUB_NEON_* env. Exit codes simulate auth/API outages.
+const stubNeon = `#!/usr/bin/env bash
+# shellcheck disable=all
+if [ -n "${STUB_NEON_DEAD:-}" ] && [ "$1" != "me" ]; then exit 1; fi
+if [ "$1" = "me" ]; then exit ${STUB_NEON_AUTH_EXIT:-0}; fi
+neon_default() {
+  if [ -n "$2" ]; then printf '%s' "$2"; else printf '%s' "$3"; fi
+}
+if [ "$1" = "projects" ] && [ "$2" = "list" ]; then
+  neon_default x "$STUB_NEON_PROJECTS" '{"projects":[{"id":"proj-test-1"}]}'
+  exit 0
+fi
+if [ "$1" = "api" ]; then
+  path="$2"
+  case "$path" in
+    */endpoints)
+      neon_default x "$STUB_NEON_ENDPOINTS" '{"endpoints":[]}'
+      exit 0
+      ;;
+    */branches/*)
+      bid="${path##*/branches/}"
+      bid="${bid%%/*}"
+      python3 -c 'import json,os,sys; b=json.loads(os.environ.get("STUB_NEON_BRANCHES","{}")).get(sys.argv[1]); print(json.dumps({"branch":b})) if b else sys.exit(1)' "$bid"
+      exit $?
+      ;;
+  esac
+fi
+echo "neon-stub: unknown: $*" >&2
+exit 1
+`
+
+func writeNeonStub(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "neon")
+	if err := os.WriteFile(p, []byte(stubNeon), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 // All suite scripts parse.
@@ -349,7 +392,38 @@ func bindEnv(t *testing.T) (flybin, argvLog, secretIn string) {
 	t.Setenv("STUB_ORGS", `{"personal":"Redacted Name"}`)
 	t.Setenv("FLY_BIND_DBCTL", writeDbctlStub(t))
 	t.Setenv("STUB_PROBE", "host=test-branch.neon.tech pg=18 tables=0 list=")
+	lineageEnv(t, defaultLineage())
 	return flybin, argvLog, secretIn
+}
+
+// lineageFixture is one stub-Neon world: projects/endpoints/
+// per-branch objects + the attestation answer.
+type lineageFixture struct {
+	projects  string
+	endpoints string
+	branches  string
+	attest    string
+}
+
+// defaultLineage is the happy path: host test-branch.neon.tech
+// -> ep-test-1 (read_write) -> br-test-1 -> br-root-1 (root).
+func defaultLineage() lineageFixture {
+	return lineageFixture{
+		projects:  `{"projects":[{"id":"proj-test-1"}]}`,
+		endpoints: `{"endpoints":[{"id":"ep-test-1","host":"test-branch.neon.tech","branch_id":"br-test-1","type":"read_write","project_id":"proj-test-1"}]}`,
+		branches: `{"br-test-1":{"id":"br-test-1","name":"test-branch","parent_id":"br-root-1","created_at":"2026-12-10T00:00:00Z"},` +
+			`"br-root-1":{"id":"br-root-1","name":"synthetic-root","created_at":"2026-12-01T00:00:00Z"}}`,
+		attest: "br-root-1",
+	}
+}
+
+func lineageEnv(t *testing.T, fx lineageFixture) {
+	t.Helper()
+	t.Setenv("NEONBIN", writeNeonStub(t))
+	t.Setenv("STUB_NEON_PROJECTS", fx.projects)
+	t.Setenv("STUB_NEON_ENDPOINTS", fx.endpoints)
+	t.Setenv("STUB_NEON_BRANCHES", fx.branches)
+	t.Setenv("FLY_LINEAGE_ATTEST", fx.attest)
 }
 
 // DSN validation matrix: every refusal + the upgrade rule.
@@ -482,19 +556,21 @@ func TestFlyBindRetryAndLineage(t *testing.T) {
 	if dig(first) != dig(second) {
 		t.Fatal("retry regenerated tokens")
 	}
-	// Populated branch, same host, marker present: proceeds.
+	// Populated tables + proven lineage: PROCEEDS (contents
+	// don't gate; lineage does — the prompt9 distinction).
 	t.Setenv("STUB_PROBE", "host=test-branch.neon.tech pg=18 tables=42 list=tenants,users")
 	if _, code := runFly(t, "owner-bind.sh"); code != 0 {
-		t.Error("retry on populated ours-branch refused")
+		t.Error("proven lineage with tables refused")
 	}
-	// Populated branch, foreign host: refuses.
+	// Foreign host (no endpoint match): refuses via lineage,
+	// before any secret is imported.
 	t.Setenv("FLY_DIR_OVERRIDE", t.TempDir()) // fresh state, no marker
-	t.Setenv("STUB_PROBE", "host=other.neon.tech pg=18 tables=42 list=tenants")
+	t.Setenv("STUB_PROBE", "host=other.neon.tech pg=18 tables=0 list=")
 	t.Setenv("FLY_BIND_DSN", "postgres://testuser@other.neon.tech/db?sslmode=verify-full")
 	if out, code := runFly(t, "owner-bind.sh"); code == 0 {
-		t.Error("foreign populated branch accepted")
-	} else if !strings.Contains(out, "lineage") {
-		t.Errorf("no lineage warning:\n%s", out)
+		t.Error("unmapped endpoint accepted")
+	} else if !strings.Contains(out, "lineage") && !strings.Contains(out, "maps to 0 endpoints") {
+		t.Errorf("no mapping/lineage warning:\n%s", out)
 	}
 }
 
@@ -634,4 +710,232 @@ func modelDigest(t *testing.T) string {
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
+}
+
+// branchMap builds a STUB_NEON_BRANCHES fixture from id -> parent pairs
+// (empty parent = root). Names are labels only; verdicts never
+// depend on them.
+func branchMap(t *testing.T, pairs ...string) string {
+	t.Helper()
+	if len(pairs)%2 != 0 {
+		t.Fatal("branchMap needs id/parent pairs")
+	}
+	m := map[string]map[string]string{}
+	for i := 0; i < len(pairs); i += 2 {
+		id, parent := pairs[i], pairs[i+1]
+		b := map[string]string{"id": id, "name": id, "created_at": "2026-01-01T00:00:00Z"}
+		if parent != "" {
+			b["parent_id"] = parent
+		}
+		m[id] = b
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func seedPolicy(t *testing.T, dir, project, endpoint, host, branch, root string, chainIDs ...string) {
+	t.Helper()
+	chain := []map[string]string{}
+	for _, id := range chainIDs {
+		chain = append(chain, map[string]string{"id": id, "name": id})
+	}
+	pol := map[string]any{
+		"project_id": project, "endpoint_id": endpoint, "host": host,
+		"branch_id": branch, "chain": chain, "approved_root": root,
+		"attested_at": "2026-01-02T00:00:00Z", "last_verified_at": "2026-01-02T00:00:00Z",
+		"verifier": "neon-lineage.sh v1",
+	}
+	raw, err := json.Marshal(pol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lineage.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runLineage(t *testing.T, host string) (string, int) {
+	t.Helper()
+	cmd := exec.Command("bash", filepath.Join("fly", "neon-lineage.sh"), host)
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else {
+			t.Fatal(err)
+		}
+	}
+	return string(out), code
+}
+
+func neonEnv(t *testing.T) {
+	t.Helper()
+	flyEnv(t, "true")
+	t.Setenv("FLY_DIR_OVERRIDE", t.TempDir())
+	t.Setenv("NEONBIN", writeNeonStub(t))
+	t.Setenv("STUB_NEON_PROJECTS", `{"projects":[{"id":"proj-test-1"}]}`)
+}
+
+// TestFlyLineageMatrix covers the prompt9 §11 decision table.
+// Machine verdicts come from exact chain/policy comparison —
+// never from branch names, table counts, or hostname markers.
+func TestFlyLineageMatrix(t *testing.T) {
+	host := "test-branch.neon.tech"
+	ep := func(branch, typ string) string {
+		return `{"endpoints":[{"id":"ep-test-1","host":"test-branch.neon.tech","branch_id":"` + branch + `","type":"` + typ + `","project_id":"proj-test-1"}]}`
+	}
+
+	// Approved source, first bind: attested root matches walked root.
+	t.Run("approved-source", func(t *testing.T) {
+		neonEnv(t)
+		t.Setenv("STUB_NEON_ENDPOINTS", ep("br-test-1", "read_write"))
+		t.Setenv("STUB_NEON_BRANCHES", branchMap(t, "br-test-1", "br-root-1", "br-root-1", ""))
+		t.Setenv("FLY_LINEAGE_ATTEST", "br-root-1")
+		out, code := runLineage(t, host)
+		if code != 0 {
+			t.Fatalf("approved source refused:\n%s", out)
+		}
+		if _, err := os.Stat(filepath.Join(os.Getenv("FLY_DIR_OVERRIDE"), "lineage.json")); err != nil {
+			t.Fatal("policy not recorded")
+		}
+	})
+
+	// Wrong attestation: must name the EXACT walked root.
+	t.Run("attestation-mismatch", func(t *testing.T) {
+		neonEnv(t)
+		t.Setenv("STUB_NEON_ENDPOINTS", ep("br-test-1", "read_write"))
+		t.Setenv("STUB_NEON_BRANCHES", branchMap(t, "br-test-1", "br-root-1", "br-root-1", ""))
+		t.Setenv("FLY_LINEAGE_ATTEST", "br-something-else")
+		if out, code := runLineage(t, host); code == 0 {
+			t.Errorf("wrong attestation accepted:\n%s", out)
+		}
+	})
+
+	// Production ancestor: live root differs from attested root.
+	t.Run("production-ancestor", func(t *testing.T) {
+		neonEnv(t)
+		seedPolicy(t, os.Getenv("FLY_DIR_OVERRIDE"), "proj-test-1", "ep-test-1", host, "br-test-1", "br-synth-root", "br-test-1", "br-synth-root")
+		t.Setenv("STUB_NEON_ENDPOINTS", ep("br-test-1", "read_write"))
+		t.Setenv("STUB_NEON_BRANCHES", branchMap(t, "br-test-1", "br-prod-9", "br-prod-9", ""))
+		if out, code := runLineage(t, host); code == 0 {
+			t.Errorf("production root accepted:\n%s", out)
+		} else if !strings.Contains(out, "root drift") {
+			t.Errorf("no root-drift reason:\n%s", out)
+		}
+	})
+
+	// Production-derived intermediate: chain shape differs.
+	t.Run("intermediate-drift", func(t *testing.T) {
+		neonEnv(t)
+		seedPolicy(t, os.Getenv("FLY_DIR_OVERRIDE"), "proj-test-1", "ep-test-1", host, "br-test-1", "br-synth-root", "br-test-1", "br-synth-root")
+		t.Setenv("STUB_NEON_ENDPOINTS", ep("br-test-1", "read_write"))
+		t.Setenv("STUB_NEON_BRANCHES", branchMap(t, "br-test-1", "br-mid-7", "br-mid-7", "br-synth-root", "br-synth-root", ""))
+		if out, code := runLineage(t, host); code == 0 {
+			t.Errorf("drifted chain accepted:\n%s", out)
+		} else if !strings.Contains(out, "ancestry drift") {
+			t.Errorf("no drift reason:\n%s", out)
+		}
+	})
+
+	// Unknown parent: referenced branch has no metadata.
+	t.Run("missing-parent", func(t *testing.T) {
+		neonEnv(t)
+		t.Setenv("STUB_NEON_ENDPOINTS", ep("br-test-1", "read_write"))
+		t.Setenv("STUB_NEON_BRANCHES", branchMap(t, "br-test-1", "br-ghost-0"))
+		t.Setenv("FLY_LINEAGE_ATTEST", "br-ghost-0")
+		if out, code := runLineage(t, host); code == 0 {
+			t.Errorf("unresolvable parent accepted:\n%s", out)
+		}
+	})
+
+	// Endpoint serves a different branch than recorded.
+	t.Run("endpoint-branch-drift", func(t *testing.T) {
+		neonEnv(t)
+		seedPolicy(t, os.Getenv("FLY_DIR_OVERRIDE"), "proj-test-1", "ep-test-1", host, "br-test-1", "br-synth-root", "br-test-1", "br-synth-root")
+		t.Setenv("STUB_NEON_ENDPOINTS", ep("br-other-2", "read_write"))
+		t.Setenv("STUB_NEON_BRANCHES", branchMap(t, "br-other-2", "br-synth-root", "br-synth-root", ""))
+		if out, code := runLineage(t, host); code == 0 {
+			t.Errorf("repointed endpoint accepted:\n%s", out)
+		} else if !strings.Contains(out, "branch drift") {
+			t.Errorf("no drift reason:\n%s", out)
+		}
+	})
+
+	// Project mismatch.
+	t.Run("project-mismatch", func(t *testing.T) {
+		neonEnv(t)
+		seedPolicy(t, os.Getenv("FLY_DIR_OVERRIDE"), "proj-test-1", "ep-test-1", host, "br-test-1", "br-synth-root", "br-test-1", "br-synth-root")
+		t.Setenv("STUB_NEON_PROJECTS", `{"projects":[{"id":"proj-test-1"},{"id":"proj-test-2"}]}`)
+		t.Setenv("STUB_NEON_ENDPOINTS", `{"endpoints":[]}`)
+		if _, code := runLineage(t, host); code == 0 {
+			t.Error("endpoint resolved outside recorded project")
+		}
+	})
+
+	// Endpoint must be read_write direct (pooler-shaped refused).
+	t.Run("read-only-refused", func(t *testing.T) {
+		neonEnv(t)
+		t.Setenv("STUB_NEON_ENDPOINTS", ep("br-test-1", "read_only"))
+		t.Setenv("STUB_NEON_BRANCHES", branchMap(t, "br-test-1", "br-root-1", "br-root-1", ""))
+		t.Setenv("FLY_LINEAGE_ATTEST", "br-root-1")
+		if out, code := runLineage(t, host); code == 0 {
+			t.Errorf("read_only endpoint accepted:\n%s", out)
+		}
+	})
+
+	// API outage fails closed.
+	t.Run("api-down", func(t *testing.T) {
+		neonEnv(t)
+		t.Setenv("STUB_NEON_DEAD", "1")
+		if out, code := runLineage(t, host); code == 0 {
+			t.Errorf("API outage accepted:\n%s", out)
+		}
+	})
+
+	// Missing management auth fails closed with the prerequisite.
+	t.Run("no-auth", func(t *testing.T) {
+		neonEnv(t)
+		t.Setenv("STUB_NEON_AUTH_EXIT", "1")
+		if out, code := runLineage(t, host); code == 0 {
+			t.Errorf("missing auth accepted:\n%s", out)
+		} else if !strings.Contains(out, "neon login") {
+			t.Errorf("no prerequisite named:\n%s", out)
+		}
+	})
+
+	// Cycle in parent graph fails closed (bounded walk).
+	t.Run("cycle", func(t *testing.T) {
+		neonEnv(t)
+		t.Setenv("STUB_NEON_ENDPOINTS", ep("br-test-1", "read_write"))
+		t.Setenv("STUB_NEON_BRANCHES", branchMap(t, "br-test-1", "br-test-2", "br-test-2", "br-test-1"))
+		t.Setenv("FLY_LINEAGE_ATTEST", "br-test-1")
+		if out, code := runLineage(t, host); code == 0 {
+			t.Errorf("cyclic lineage accepted:\n%s", out)
+		}
+	})
+}
+
+// Lineage output carries IDs and verdicts only — never DSN
+// passwords, management keys, or bootstrap material.
+func TestFlyLineageHygiene(t *testing.T) {
+	neonEnv(t)
+	t.Setenv("STUB_NEON_ENDPOINTS", `{"endpoints":[{"id":"ep-test-1","host":"test-branch.neon.tech","branch_id":"br-test-1","type":"read_write","project_id":"proj-test-1"}]}`)
+	t.Setenv("STUB_NEON_BRANCHES", branchMap(t, "br-test-1", "br-root-1", "br-root-1", ""))
+	t.Setenv("FLY_LINEAGE_ATTEST", "br-root-1")
+	out, code := runLineage(t, "test-branch.neon.tech")
+	if code != 0 {
+		t.Fatalf("valid lineage refused:\n%s", out)
+	}
+	for _, bad := range []string{"NEON_API_KEY", "BEGIN", "xox", "passwd", "://", "@"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("output contains %q:\n%s", bad, out)
+		}
+	}
+	if !strings.Contains(out, "PROVEN") {
+		t.Fatalf("no verdict:\n%s", out)
+	}
 }

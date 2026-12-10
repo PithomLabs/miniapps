@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# owner-bind.sh — the ONE interactive owner credential step (D-FLY-04).
+# owner-bind.sh — the ONE interactive owner credential step (D-FLY-04,
+# lineage-gated per prompt9 F2).
 # Prompts (hidden TTY) for the dedicated Neon test-branch DSN, validates
-# it (postgres scheme, direct endpoint, verify-full, PG18, empty lineage),
-# generates the 4 application tokens once, sets Fly secrets via stdin
-# import, and stages the 0600 Sprite config. Retry-safe: tokens generate
-# once into staging (reused on retry — never regenerated under a live
-# deploy); secrets import is an idempotent upsert; the bound marker lands
-# last. Secrets never touch argv, logs, or evidence (names + digests only).
-# Non-interactive use refuses (FLY_BIND_DSN / FLY_BIND_CHOICE env exist
+# it (postgres scheme, direct endpoint, verify-full), then PROVES branch
+# lineage via the Neon control plane (endpoint->branch->parent chain +
+# owner root-ID attestation) BEFORE importing any credential. PG18 and
+# reachability gate as supplementary checks. Generates the 4 application
+# tokens once, sets Fly secrets via stdin import, and stages the 0600
+# Sprite config. Retry-safe: tokens generate once into staging (reused on
+# retry — never regenerated under a live deploy); secrets import is an
+# idempotent upsert; the bound marker lands last. Secrets never touch
+# argv, logs, or evidence (names + digests only). Non-interactive use
+# refuses (FLY_BIND_DSN / FLY_BIND_CHOICE / FLY_LINEAGE_ATTEST env exist
 # ONLY for the automated test harness — see scripts/fly_test.go).
 set -uo pipefail
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -58,15 +62,19 @@ if [ "$MODE" != "verify-full" ]; then
   fi
 fi
 
-# --- 2. Non-production confirmation (typed, explicit) ---
-if [ -z "${FLY_BIND_DSN:-}" ]; then
-  printf 'Confirm: this is an ISOLATED NON-PRODUCTION test branch with synthetic data only.\nType YES to continue: ' >&2
-  IFS= read -rs CONF < /dev/tty || { fly_err "read failed"; exit 2; }
-  printf '\n' >&2
-  [ "$CONF" = "YES" ] || { fly_err "refusing: confirmation not given"; exit 2; }
-fi
+# --- 2. Authoritative lineage (gating; prompt9 F2) ---
+# The Neon control plane proves endpoint->branch->parent-chain;
+# the owner attests the exact root as the empty/synthetic-only
+# source (root-ID attestation subsumes the old generic YES).
+# Anything unproven stops here, before any credential is
+# imported or any token is generated.
+"$HERE/neon-lineage.sh" "$HOST" || exit 2
 
-# --- 3. Live validation: PG18 + lineage (empty, or already-ours) ---
+# --- 3. Supplementary content checks (NOT lineage proof) ---
+# PG18 and reachability still gate (hard). Table count is
+# printed for operator visibility only: contents — empty or
+# not — say nothing about branch ancestry (prompt9: an emptied
+# production-derived branch would pass a content check).
 # FLY_BIND_DBCTL overrides the dbctl build for the automated
 # harness (production always builds the real dbctl).
 if [ -n "${FLY_BIND_DBCTL:-}" ]; then
@@ -81,16 +89,7 @@ fi
 PG="$(sed -n 's/.* pg=\([^ ]*\).*/\1/p' "$TMPD/probe.out" | head -1)"
 TABLES="$(sed -n 's/.* tables=\([^ ]*\).*/\1/p' "$TMPD/probe.out" | head -1)"
 [ "$PG" = "18" ] || { fly_err "refusing: PG major $PG (18 required)"; exit 2; }
-if [ "$TABLES" != "0" ]; then
-  if fly_bound && [ "$(fly_state_get bound host)" = "$HOST" ]; then
-    echo "fly:owner-bind: branch already bound to this host (retry path — reusing staged tokens)" >&2
-  else
-    fly_err "refusing: branch holds $TABLES table(s) and is not recorded as ours (lineage: must descend from an empty/synthetic-only parent)"
-    exit 2
-  fi
-else
-  echo "fly:owner-bind: branch empty, PG18, host ok" >&2
-fi
+echo "fly:owner-bind: branch reachable, PG18, host ok ($TABLES tables — informational only)" >&2
 
 # --- 4. App shell (secrets import needs it; no machines, no cost) ---
 resolve_app() {
@@ -192,6 +191,8 @@ echo "fly:owner-bind: 5 secrets imported (names: $FLY_SECRETS_OWNER)" >&2
   echo "region=$FLY_REGION"
   echo "host=$HOST"
   echo "pg=18"
+  echo "lineage_root=$(python3 -c 'import json;print(json.load(open("'"$FLY_DIR/lineage.json"'")).get("approved_root",""))')"
+  echo "lineage_verified=$(python3 -c 'import json;print(json.load(open("'"$FLY_DIR/lineage.json"'")).get("last_verified_at",""))')"
   for n in BOOT WAKE SVC SESS; do
     eval "v=\$$n"
     printf 'digest_%s=%s\n' "$(echo "$n" | tr 'A-Z' 'a-z')" "$(printf '%s' "$v" | sha256sum | cut -d' ' -f1)"
