@@ -26,4 +26,6 @@ unmerged. No P6, no merge, no provision, no spend.
 1. [x] Every gate green on the tested SHA; P2–P5 unweakened.
 2. [x] v1 contract untouched (byte-identical).
 3. [x] Report + diagram honest (no live claims from fakes).
-4. [ ] PR review-ready with green CI; human gate respected.
+4. [x] PR review-ready with green CI; human gate respected.
+    (PR #8: build/unit/guard/policy/evidence/GitGuardian green;
+    STOPPED unmerged per mandate.)
