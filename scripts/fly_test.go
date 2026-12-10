@@ -249,14 +249,20 @@ func TestFlyProofHarness(t *testing.T) {
 	// Implemented batteries dispatch (they fail here only
 	// because the fixture URLs are unroutable — the point is
 	// they ATTEMPT, exit != 3).
-	if _, code := runFly(t, "proof.sh", "conversation"); code == 3 || code == 0 {
-		t.Errorf("implemented battery exit=%d (want nonzero, not 3)", code)
+	for _, b := range []string{"conversation", "lifecycle", "classes"} {
+		if _, code := runFly(t, "proof.sh", b); code == 3 || code == 0 {
+			t.Errorf("battery %s exit=%d (want nonzero, not 3)", b, code)
+		}
 	}
-	if _, code := runFly(t, "proof.sh", "lifecycle", t.TempDir()); code != 3 {
-		t.Errorf("unimplemented+evidence exit=%d (want 3)", code)
+	// Failure transcripts are still captured (failures need
+	// evidence too), scrubbed and scanned.
+	evdir := t.TempDir()
+	if _, code := runFly(t, "proof.sh", "conversation", evdir); code == 0 {
+		t.Error("fixture battery passed (impossible)")
 	}
-	if _, code := runFly(t, "proof.sh", "classes"); code != 3 {
-		t.Errorf("unimplemented battery exit=%d (want 3)", code)
+	matches, err := filepath.Glob(filepath.Join(evdir, "proof-conversation-*.log"))
+	if err != nil || len(matches) != 1 {
+		t.Errorf("failure transcript missing: %v %v", matches, err)
 	}
 }
 
