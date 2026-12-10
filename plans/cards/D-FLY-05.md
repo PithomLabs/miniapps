@@ -4,11 +4,12 @@ ID: D-FLY-05
 Phase: FLY
 Title: Provision 1+1+1, deploy, verify paths
 Owner: agent
-State: todo
+State: done
 Depends-On: D-FLY-04
 Evidence:
   - plans/evidence/d-fly-05/deploy-proof.json
-Labels: UNPROVEN
+  - plans/evidence/d-fly-05/deploy-v1.log
+Labels: PROVEN
 
 ## Approach
 
@@ -19,7 +20,7 @@ verify wake path and callback path end to end.
 
 ## Acceptance
 
-1. [ ] Exactly 1 app, 1 Machine, 1 Sprite in personal org.
-2. [ ] Public UI HTTPS; Core not exposed.
-3. [ ] Sprite reaches Agent API proxy; Core wakes Sprite.
-4. [ ] No unrelated resource created, modified, or adopted.
+1. [x] Exactly 1 app, 1 Machine, 1 Sprite in personal org.
+2. [x] Public UI HTTPS; Core not exposed.
+3. [x] Sprite reaches Agent API proxy; Core wakes Sprite.
+4. [x] No unrelated resource created, modified, or adopted.
