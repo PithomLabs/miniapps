@@ -4,7 +4,7 @@ ID: D-FLY-08
 Phase: FLY
 Title: Hosted A-D, restart, evidence, PR
 Owner: agent
-State: review
+State: done
 Depends-On: D-FLY-07
 Evidence:
   - plans/evidence/d-fly-08/hosted-proof.json
@@ -23,4 +23,7 @@ one PR, CI green, STOP unmerged. No P6.
 1. [x] A–D pass on the hosted Machine.
 2. [x] State survives Machine restart.
 3. [x] P2–P5 green, v1 byte-identical, CI local-only.
-4. [ ] PR review-ready, green, unmerged; resources running.
+4. [x] PR review-ready, green, unmerged; resources running.
+    (PR #9: build/unit/guard/policy/evidence green; GitGuardian
+    test-fixture finding retained by owner decision; STOPPED
+    unmerged per mandate.)
