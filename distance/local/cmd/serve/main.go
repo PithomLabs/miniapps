@@ -133,6 +133,16 @@ func runServer(role string, port int) int {
 			fmt.Fprintln(os.Stderr, "serve: mount UI API:", err)
 			return 1
 		}
+		demoCtx, demoCancel := context.WithTimeout(context.Background(), local.DemoBootTimeout)
+		defer demoCancel()
+		if err := local.RequireDemoSchema(demoCtx, srv.Pool); err != nil {
+			fmt.Fprintln(os.Stderr, "serve:", err)
+			return 1
+		}
+		if err := srv.MountDemo(demoCtx, []byte(svc), dsn); err != nil {
+			fmt.Fprintln(os.Stderr, "serve: mount demo API:", err)
+			return 1
+		}
 		if err := startDispatch(role, port, dsn, srv.Pool); err != nil {
 			fmt.Fprintln(os.Stderr, "serve:", err)
 			return 1

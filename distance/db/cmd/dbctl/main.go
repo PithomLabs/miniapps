@@ -1,6 +1,6 @@
-// Command dbctl drives Distance schema operations (D-P2-02):
+// Command dbctl drives Distance schema operations (D-P2-02, D-REF-03):
 //
-//	dbctl up      apply pending SQL migrations + river tables (idempotent)
+//	dbctl up      apply pending SQL migrations + river tables + v3 runtime schema (idempotent)
 //	dbctl status  print applied version, river presence, PG major (read-only)
 //
 // DSN resolves as DISTANCE_DATABASE_URL (explicit wins) else ./.dev/dsn
@@ -17,6 +17,7 @@ import (
 
 	distance_db "github.com/PithomLabs/miniapps/distance/db"
 	distance_seed "github.com/PithomLabs/miniapps/distance/db/seed"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func resolveDSN() (string, error) {
@@ -82,5 +83,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, "dbctl: migrate:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("host=%s migrated=%d\n", hostOf(dsn), ver)
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dbctl: pool:", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+	if err := distance_db.V3Migrate(ctx, pool); err != nil {
+		fmt.Fprintln(os.Stderr, "dbctl: v3 migrate:", err)
+		os.Exit(1)
+	}
+	fmt.Printf("host=%s migrated=%d v3=ok\n", hostOf(dsn), ver)
 }

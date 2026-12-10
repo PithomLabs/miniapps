@@ -37,6 +37,9 @@ type Server struct {
 	// uiAPI is the mounted Role 2b UI service (Core only, via
 	// MountUIAPI; nil leaves its routes unmounted).
 	uiAPI http.Handler
+	// demoAPI is the mounted v3 demo ingress (Core only, via
+	// MountDemo, service-bearer gated; nil leaves it unmounted).
+	demoAPI http.Handler
 }
 
 // New builds a role server. dsn is required (explicit); want is the
@@ -69,9 +72,9 @@ func New(role, dsn string, want uint) (*Server, error) {
 
 // Handler wires /healthz (alive) and /readyz (alive + DB current),
 // plus the mounted Core API subtrees (Core only, when mounted).
-// Both mounts see full request paths; Go's longest-match routes
-// /v1/ui/* to the UI service and the rest of /v1/* to the agent
-// service (each inner mux matches its own full-path patterns).
+// All mounts see full request paths; Go's longest-match routes
+// /v1/ui/* and /v1/demo/* to their services and the rest of /v1/*
+// to the agent service (each inner mux matches full-path patterns).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	if s.agentAPI != nil {
@@ -79,6 +82,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.uiAPI != nil {
 		mux.Handle("/v1/ui/", s.uiAPI)
+	}
+	if s.demoAPI != nil {
+		mux.Handle("/v1/demo/", s.demoAPI)
 	}
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)

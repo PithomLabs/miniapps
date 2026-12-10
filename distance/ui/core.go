@@ -60,6 +60,13 @@ type CoreAcceptance struct {
 	Dispatched     bool   `json:"dispatched"`
 }
 
+// DemoRequest is one service request (Class A read shape).
+type DemoRequest struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
+
 // Client calls Core's uiapi with the service credential (never
 // exposed to the browser; this client only runs server-side).
 type Client struct {
@@ -137,6 +144,24 @@ func (c *Client) SendMessage(ctx context.Context, convID, body, clientRef string
 	var out CoreAcceptance
 	err := c.post(ctx, "/v1/ui/messages", map[string]any{
 		"conversation_id": convID, "body": body, "client_ref": clientRef,
+	}, &out)
+	return out, err
+}
+
+// DemoCreate creates one service request (Class A Command).
+func (c *Client) DemoCreate(ctx context.Context, id, title string) (DemoRequest, error) {
+	var out DemoRequest
+	err := c.post(ctx, "/v1/demo/request.create", map[string]any{
+		"request_id": id, "title": title,
+	}, &out)
+	return out, err
+}
+
+// DemoGet reads one service request (Class A Query).
+func (c *Client) DemoGet(ctx context.Context, id string) (DemoRequest, error) {
+	var out DemoRequest
+	err := c.post(ctx, "/v1/demo/request.get", map[string]any{
+		"request_id": id,
 	}, &out)
 	return out, err
 }

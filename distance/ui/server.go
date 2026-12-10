@@ -67,6 +67,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /static/app.js", s.handleJS)
 	mux.HandleFunc("GET /events", s.handleEventsRelay)
 	mux.HandleFunc("POST /send", s.handleSend)
+	mux.HandleFunc("POST /demo/a", s.handleDemoA)
 	mux.HandleFunc("GET /{$}", s.handlePage)
 	return mux
 }
@@ -185,6 +186,54 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(acc)
+}
+
+type demoARequest struct {
+	Title string `json:"title"`
+}
+
+// handleDemoA runs the Class A demo action: create one request,
+// then read it back (two separate Core calls — the Query proves
+// the write landed). Session + double-submit CSRF enforced; the
+// request ID is minted server-side (crypto-random, unique).
+func (s *Server) handleDemoA(w http.ResponseWriter, r *http.Request) {
+	if !s.requireSession(r) {
+		http.Error(w, "session required", http.StatusUnauthorized)
+		return
+	}
+	if err := checkCSRF(r); err != nil {
+		http.Error(w, "csrf", http.StatusForbidden)
+		return
+	}
+	var req demoARequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		http.Error(w, "body", http.StatusBadRequest)
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = "Demo service request"
+	}
+	id, err := mintRequestID()
+	if err != nil {
+		http.Error(w, "unavailable", http.StatusInternalServerError)
+		return
+	}
+	ctx := r.Context()
+	created, err := s.core.DemoCreate(ctx, id, title)
+	if err != nil {
+		http.Error(w, "core unavailable", http.StatusBadGateway)
+		return
+	}
+	read, err := s.core.DemoGet(ctx, created.ID)
+	if err != nil {
+		http.Error(w, "core unavailable", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"request": read})
 }
 
 // handleEventsRelay statelessly forwards Core's SSE stream to the

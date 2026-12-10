@@ -26,6 +26,10 @@ type stubCore struct {
 	frames    []string // raw SSE frame bodies (without trailing blank)
 	lastIDs   []string // forwarded resume cursors, per events call
 	pingOK    bool
+
+	demoCreates []map[string]any
+	demoGets    []map[string]any
+	demoFail    bool
 }
 
 func (s *stubCore) handler() http.Handler {
@@ -57,6 +61,26 @@ func (s *stubCore) handler() http.Handler {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"conversation_id": "cv_stub", "message_id": "ms_stub",
 			"run_id": "rn_stub", "is_new": true, "dispatched": true})
+	})
+	mux.HandleFunc("POST /v1/demo/request.create", func(w http.ResponseWriter, r *http.Request) {
+		s.checkAuth(w, r)
+		if s.demoFail {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		s.demoCreates = append(s.demoCreates, m)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": m["request_id"], "title": m["title"], "status": "new"})
+	})
+	mux.HandleFunc("POST /v1/demo/request.get", func(w http.ResponseWriter, r *http.Request) {
+		s.checkAuth(w, r)
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		s.demoGets = append(s.demoGets, m)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": m["request_id"], "title": "stub-title", "status": "new"})
 	})
 	mux.HandleFunc("GET /v1/ui/conversations/{id}/events", func(w http.ResponseWriter, r *http.Request) {
 		s.checkAuth(w, r)
@@ -391,6 +415,64 @@ func TestUIDBFree(t *testing.T) {
 	}
 	if len(bad) > 0 {
 		t.Fatalf("forbidden UI deps:\n%s", strings.Join(bad, "\n"))
+	}
+}
+
+// TestUIDemoA proves the Class A relay: session + CSRF enforced,
+// Core create + readback both fire with a server-minted unique id,
+// and the readback renders in the result.
+func TestUIDemoA(t *testing.T) {
+	stub := &stubCore{pingOK: true}
+	_, front := testUI(t, stub)
+	did, csrf := visit(t, front.URL)
+
+	call := func(d *http.Cookie, tok string, body string) (int, map[string]any) {
+		req, _ := http.NewRequest("POST", front.URL+"/demo/a", strings.NewReader(body))
+		if d != nil {
+			req.AddCookie(d)
+		}
+		if tok != "" {
+			req.AddCookie(&http.Cookie{Name: "csrf", Value: csrf.Value})
+			req.Header.Set("X-CSRF-Token", tok)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	if code, _ := call(nil, "", `{"title":"x"}`); code != 401 {
+		t.Fatalf("no session: %d (want 401)", code)
+	}
+	if code, _ := call(did, "wrong", `{"title":"x"}`); code != 403 {
+		t.Fatalf("bad csrf: %d (want 403)", code)
+	}
+	code, out := call(did, csrf.Value, `{"title":"faucet"}`)
+	if code != 200 {
+		t.Fatalf("demo/a: %d %+v", code, out)
+	}
+	req, _ := out["request"].(map[string]any)
+	if req["title"] != "stub-title" || req["id"] == "" {
+		t.Fatalf("result: %+v", out)
+	}
+	if len(stub.demoCreates) != 1 || len(stub.demoGets) != 1 {
+		t.Fatalf("core calls: %d creates %d gets", len(stub.demoCreates), len(stub.demoGets))
+	}
+	cid, _ := stub.demoCreates[0]["request_id"].(string)
+	gid, _ := stub.demoGets[0]["request_id"].(string)
+	if cid == "" || cid != gid || !strings.HasPrefix(cid, "req_") {
+		t.Fatalf("ids: create=%q get=%q (want shared req_*)", cid, gid)
+	}
+	if stub.demoCreates[0]["title"] != "faucet" {
+		t.Fatalf("title: %+v", stub.demoCreates[0])
+	}
+	// Core failure → 502 (never a false success).
+	stub.demoFail = true
+	if code, _ := call(did, csrf.Value, `{"title":"x"}`); code != 502 {
+		t.Fatalf("core down: %d (want 502)", code)
 	}
 }
 

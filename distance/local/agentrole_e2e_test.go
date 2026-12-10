@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapps/distance/core/digests"
-	distancedb "github.com/PithomLabs/miniapps/distance/db"
 	"github.com/PithomLabs/miniapps/distance/db/store"
 )
 
@@ -49,11 +48,9 @@ type e2eReport struct {
 // conversation.
 func TestLifecycleAgentRoleE2E(t *testing.T) {
 	dsn := testDSNLifecycle(t)
+	migrateAll(t, dsn)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	if _, err := distancedb.Migrate(ctx, dsn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatalf("pool: %v", err)

@@ -105,11 +105,20 @@ func checkCSRF(r *http.Request) error {
 // mintClientRef returns one crypto-random intake idempotency ref
 // (globally unique — inbox dedup is (channel, event_id) scoped).
 func mintClientRef() (string, error) {
+	return mintID("web_")
+}
+
+// mintRequestID returns one crypto-random demo request ID.
+func mintRequestID() (string, error) {
+	return mintID("req_")
+}
+
+func mintID(prefix string) (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
-	return "web_" + hex.EncodeToString(b[:]), nil
+	return prefix + hex.EncodeToString(b[:]), nil
 }
 
 // sessionOrMint returns true when the request carries a valid

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	distancedb "github.com/PithomLabs/miniapps/distance/db"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Test ports (fixed, loopback-only; bind conflicts fail loudly — the
@@ -46,6 +47,25 @@ func testDSNLifecycle(t *testing.T) string {
 		t.Skip("DISTANCE_TEST_DATABASE_URL unset (lifecycle drill runs under test-db.sh)")
 	}
 	return dsn
+}
+
+// migrateAll prepares Distance + v3 runtime schemas (serve-core
+// boots refuse on stale v3 state — drills prepare both, always).
+func migrateAll(t *testing.T, dsn string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if _, err := distancedb.Migrate(ctx, dsn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := distancedb.V3Migrate(ctx, pool); err != nil {
+		t.Fatalf("v3 migrate: %v", err)
+	}
 }
 
 func buildServe(t *testing.T) string {
@@ -179,11 +199,7 @@ func assertPortRefuses(t *testing.T, port int) {
 // converges (readiness re-checks it).
 func TestLifecycleKillRestart(t *testing.T) {
 	dsn := testDSNLifecycle(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	if _, err := distancedb.Migrate(ctx, dsn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	migrateAll(t, dsn)
 	bin := buildServe(t)
 	ui := startRole(t, bin, dsn, RoleUI, testUIPort)
 	core := startRole(t, bin, dsn, RoleCore, testCorePort)
@@ -255,11 +271,7 @@ func healthCode(t *testing.T, port int) int {
 // survivors (no orphan processes).
 func TestLifecycleSupervisorStopsClean(t *testing.T) {
 	dsn := testDSNLifecycle(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	if _, err := distancedb.Migrate(ctx, dsn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	migrateAll(t, dsn)
 	bin := buildServe(t)
 	cmd := exec.Command(bin, "--all")
 	cmd.Env = append(os.Environ(),

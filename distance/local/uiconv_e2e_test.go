@@ -16,7 +16,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	distancedb "github.com/PithomLabs/miniapps/distance/db"
 	"github.com/PithomLabs/miniapps/distance/db/seed"
 	"github.com/PithomLabs/miniapps/distance/db/store"
 )
@@ -29,11 +28,9 @@ import (
 // production paths (WP2 closed the WP1 pending→running gap-step).
 func TestLifecycleUIConversation(t *testing.T) {
 	dsn := testDSNLifecycle(t)
+	migrateAll(t, dsn)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	if _, err := distancedb.Migrate(ctx, dsn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatalf("pool: %v", err)

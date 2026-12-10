@@ -6,11 +6,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// a12Tables is the exact A-12 table inventory (D-P3-01): 22 domain
-// tables. River tables are asserted separately by riverOK in the
-// migrate test; seed_meta is pinned seed infrastructure (D-P3-06);
-// reconcile_records is the P4 reconcile audit table (D-P4-04);
-// anything else in the schema fails this test.
+// a12Tables is the exact table inventory (D-P3-01 A-12 baseline +
+// ruled additions, each commented with its work unit). River tables
+// are asserted separately by riverOK in the migrate test; seed_meta
+// is pinned seed infrastructure (D-P3-06); anything else in the
+// schema fails this test.
 
 // kernelTables pins the exact Kernel K1-K8 table set (D-P4-02) that
 // db.Migrate installs via kernel pgstore Migrate. Owned upstream by
@@ -30,6 +30,7 @@ var a12Tables = []string{
 	"tenants", "projects", "users",
 	"reconcile_records",                               // P4 addition (D-P4-04), not A-12
 	"agent_claims", "agent_turns", "turn_checkpoints", // P5 (D-P5-02)
+	"service_requests", // POC demo (D-REF-03)
 	"contacts", "channel_identities",
 	"conversations", "messages", "interaction_events",
 	"tickets", "ticket_notes",

@@ -92,5 +92,24 @@
     }).catch(function (err) { setStatus(String(err)); });
   });
 
+  function runDemo(path, body, resEl) {
+    resEl.textContent = "running…";
+    fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": cookie("csrf") },
+      body: JSON.stringify(body || {})
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error("demo failed: " + resp.status);
+      return resp.json();
+    }).then(function (out) {
+      resEl.textContent = JSON.stringify(out);
+    }).catch(function (err) { resEl.textContent = String(err); });
+  }
+
+  document.querySelector('button[data-op="a"]').addEventListener("click", function () {
+    var title = document.getElementById("title-a").value.trim();
+    runDemo("/demo/a", { title: title }, document.getElementById("res-a"));
+  });
+
   connect();
 })();

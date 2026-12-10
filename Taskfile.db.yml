@@ -4,7 +4,7 @@ version: "3"
 
 tasks:
   migrate:
-    desc: Apply pending SQL migrations + river tables (idempotent)
+    desc: Apply pending SQL migrations + river tables + v3 runtime schema (idempotent)
     cmds:
       - go run ./distance/db/cmd/dbctl up
 
