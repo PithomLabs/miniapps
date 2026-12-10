@@ -5,6 +5,8 @@
 //	dbctl status  print applied version, river presence, PG major (read-only)
 //	dbctl probe   print PG major + public table inventory (read-only, exit 0;
 //	              the owner-bind lineage check: a usable test branch is empty)
+//	dbctl river   print river_job counts by kind+state + oldest waiter
+//	              (read-only operator visibility; names/counts only)
 //
 // DSN resolves as DISTANCE_DATABASE_URL (explicit wins) else ./.dev/dsn
 // (dev checkout default). DSN bytes never touch stdout (only the host).
@@ -43,8 +45,8 @@ func hostOf(dsn string) string {
 }
 
 func main() {
-	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "seed" && os.Args[1] != "seed-demo" && os.Args[1] != "probe") {
-		fmt.Fprintln(os.Stderr, "usage: dbctl up|status|seed|seed-demo|probe")
+	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "seed" && os.Args[1] != "seed-demo" && os.Args[1] != "probe" && os.Args[1] != "river") {
+		fmt.Fprintln(os.Stderr, "usage: dbctl up|status|seed|seed-demo|probe|river")
 		os.Exit(2)
 	}
 	dsn, err := resolveDSN()
@@ -104,6 +106,43 @@ func main() {
 		rows.Close()
 		// Names only, never row data (lineage evidence, not a dump).
 		fmt.Printf("host=%s pg=%s tables=%d list=%s\n", hostOf(dsn), major, len(tables), strings.Join(tables, ","))
+		return
+	}
+	if os.Args[1] == "river" {
+		pool, err := pgxpool.New(ctx, dsn)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: pool:", err)
+			os.Exit(1)
+		}
+		defer pool.Close()
+		rows, err := pool.Query(ctx, `SELECT kind, state, COUNT(*), MIN(scheduled_at)::text
+			FROM river_job GROUP BY 1, 2 ORDER BY 1, 2`)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: river:", err)
+			os.Exit(1)
+		}
+		defer rows.Close()
+		fmt.Printf("host=%s\n", hostOf(dsn))
+		for rows.Next() {
+			var kind, state, oldest string
+			var n int
+			if err := rows.Scan(&kind, &state, &n, &oldest); err != nil {
+				fmt.Fprintln(os.Stderr, "dbctl: river:", err)
+				os.Exit(1)
+			}
+			fmt.Printf("kind=%s state=%s n=%d oldest=%s\n", kind, state, n, oldest)
+		}
+		// Oldest runnable waiter (what SHOULD be picked up next).
+		var wkind, wstate, wsched string
+		var wid, wattempt int
+		err = pool.QueryRow(ctx, `SELECT id, kind, state, attempt, scheduled_at::text FROM river_job
+			WHERE state IN ('available','retryable','scheduled') ORDER BY scheduled_at LIMIT 1`,
+		).Scan(&wid, &wkind, &wstate, &wattempt, &wsched)
+		if err != nil {
+			fmt.Printf("waiter=none\n")
+			return
+		}
+		fmt.Printf("waiter id=%d kind=%s state=%s attempt=%d scheduled=%s\n", wid, wkind, wstate, wattempt, wsched)
 		return
 	}
 	if os.Args[1] == "seed" {
