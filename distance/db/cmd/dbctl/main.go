@@ -140,9 +140,33 @@ func main() {
 		).Scan(&wid, &wkind, &wstate, &wattempt, &wsched)
 		if err != nil {
 			fmt.Printf("waiter=none\n")
-			return
+		} else {
+			fmt.Printf("waiter id=%d kind=%s state=%s attempt=%d scheduled=%s\n", wid, wkind, wstate, wattempt, wsched)
 		}
-		fmt.Printf("waiter id=%d kind=%s state=%s attempt=%d scheduled=%s\n", wid, wkind, wstate, wattempt, wsched)
+		// Recent terminal history with attempts + first error
+		// (root-cause material for stalls and retries).
+		hrows, err := pool.Query(ctx, `SELECT id, kind, state, attempt,
+			COALESCE(errors[1]->>'error','') FROM river_job
+			WHERE state IN ('completed','discarded','cancelled')
+			ORDER BY id DESC LIMIT 8`)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: river:", err)
+			os.Exit(1)
+		}
+		defer hrows.Close()
+		for hrows.Next() {
+			var hid int
+			var hkind, hstate, herr string
+			var hattempt int
+			if err := hrows.Scan(&hid, &hkind, &hstate, &hattempt, &herr); err != nil {
+				fmt.Fprintln(os.Stderr, "dbctl: river:", err)
+				os.Exit(1)
+			}
+			if len(herr) > 200 {
+				herr = herr[:200]
+			}
+			fmt.Printf("hist id=%d kind=%s state=%s attempt=%d err=%q\n", hid, hkind, hstate, hattempt, herr)
+		}
 		return
 	}
 	if os.Args[1] == "seed" {
