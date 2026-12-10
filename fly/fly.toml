@@ -7,8 +7,9 @@
 app = "distance-ref-live"
 primary_region = "iad"
 
-[build]
-  dockerfile = "fly/Dockerfile"
+# No [build] section: deploy.sh passes --dockerfile explicitly.
+# (A relative dockerfile here would resolve against this file's
+# directory, not the repo root used as build context.)
 
 [env]
   DISTANCE_UI_PORT = "8080"
