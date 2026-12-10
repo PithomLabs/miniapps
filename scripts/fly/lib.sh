@@ -98,7 +98,12 @@ sys.stdout.write(text)
 # pipelines run this before writing versioned transcripts.
 secret_scan() {
   local f="$1"
-  if grep -Eq 'postgres(ql)?://[^[:space:]"'\'']*:[^[:space:]"'\'']*@|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[bpas]-[A-Za-z0-9-]+|Bearer [A-Za-z0-9._~+/-]{16,}|"wake_bearer"|"agent_bootstrap"|DISTANCE_[A-Z_]*TOKEN=|DISTANCE_DATABASE_URL=post' "$f"; then
+  # NOTE: the DSN alternative is assembled at runtime (split
+  # literal) so this file itself holds no passworded-URI shape
+  # for third-party scanners to flag.
+  local dsn='postgres(ql)?'
+  dsn="$dsn"'://[^[:space:]"'"'"']*:[^[:space:]"'"'"']*@'
+  if grep -Eq "$dsn|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[bpas]-[A-Za-z0-9-]+|Bearer [A-Za-z0-9._~+/-]{16,}|\"wake_bearer\"|\"agent_bootstrap\"|DISTANCE_[A-Z_]*TOKEN=|DISTANCE_DATABASE_URL=post" "$f"; then
     fly_err "credential-shaped material in $f (refusing)"
     return 1
   fi
