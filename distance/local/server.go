@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/PithomLabs/miniapps/distance/core/demo"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -40,6 +41,9 @@ type Server struct {
 	// demoAPI is the mounted v3 demo ingress (Core only, via
 	// MountDemo, service-bearer gated; nil leaves it unmounted).
 	demoAPI http.Handler
+	// demoHost owns the mounted demo runtime (workers + stores;
+	// process-lifetime: serve never stops it before exit).
+	demoHost *demo.Host
 }
 
 // New builds a role server. dsn is required (explicit); want is the
