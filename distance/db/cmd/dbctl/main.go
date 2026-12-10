@@ -115,7 +115,7 @@ func main() {
 			os.Exit(1)
 		}
 		defer pool.Close()
-		rows, err := pool.Query(ctx, `SELECT kind, state, COUNT(*), MIN(scheduled_at)::text
+		rows, err := pool.Query(ctx, `SELECT kind, state, COUNT(*), MIN(scheduled_at)::text, MAX(attempt)
 			FROM river_job GROUP BY 1, 2 ORDER BY 1, 2`)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "dbctl: river:", err)
@@ -125,12 +125,12 @@ func main() {
 		fmt.Printf("host=%s\n", hostOf(dsn))
 		for rows.Next() {
 			var kind, state, oldest string
-			var n int
-			if err := rows.Scan(&kind, &state, &n, &oldest); err != nil {
+			var n, maxatt int
+			if err := rows.Scan(&kind, &state, &n, &oldest, &maxatt); err != nil {
 				fmt.Fprintln(os.Stderr, "dbctl: river:", err)
 				os.Exit(1)
 			}
-			fmt.Printf("kind=%s state=%s n=%d oldest=%s\n", kind, state, n, oldest)
+			fmt.Printf("kind=%s state=%s n=%d oldest=%s maxattempt=%d\n", kind, state, n, oldest, maxatt)
 		}
 		// Oldest runnable waiter (what SHOULD be picked up next).
 		var wkind, wstate, wsched string
@@ -146,7 +146,7 @@ func main() {
 		// Recent terminal history with attempts + first error
 		// (root-cause material for stalls and retries).
 		hrows, err := pool.Query(ctx, `SELECT id, kind, state, attempt,
-			COALESCE(errors[1]->>'error','') FROM river_job
+			COALESCE(args->>'key', args->>'run_id', ''), COALESCE(errors[1]->>'error','') FROM river_job
 			WHERE state IN ('completed','discarded','cancelled')
 			ORDER BY id DESC LIMIT 8`)
 		if err != nil {
@@ -156,16 +156,16 @@ func main() {
 		defer hrows.Close()
 		for hrows.Next() {
 			var hid int
-			var hkind, hstate, herr string
+			var hkind, hstate, hkey, herr string
 			var hattempt int
-			if err := hrows.Scan(&hid, &hkind, &hstate, &hattempt, &herr); err != nil {
+			if err := hrows.Scan(&hid, &hkind, &hstate, &hattempt, &hkey, &herr); err != nil {
 				fmt.Fprintln(os.Stderr, "dbctl: river:", err)
 				os.Exit(1)
 			}
 			if len(herr) > 200 {
 				herr = herr[:200]
 			}
-			fmt.Printf("hist id=%d kind=%s state=%s attempt=%d err=%q\n", hid, hkind, hstate, hattempt, herr)
+			fmt.Printf("hist id=%d kind=%s state=%s attempt=%d key=%s err=%q\n", hid, hkind, hstate, hattempt, hkey, herr)
 		}
 		return
 	}
