@@ -1,0 +1,146 @@
+=== cmd: task fly:deploy (converged; final green run)
+=== base: caa465b distance/fly-live-poc
+=== date: 2026-12-10T04:00:46Z
+
+task: [fly:deploy] ./scripts/fly/deploy.sh
+fly:deploy: app ok: distance-ref-live
+fly:deploy: 5 owner secrets present
+==> Verifying app config
+Validating fly/fly.toml
+[32m✓[0m Configuration is valid
+--> Verified app config
+==> Building image
+Waiting for depot builder...
+
+==> Building image with Depot
+--> build:  (​)
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.25kB 0.2s done
+#1 DONE 0.2s
+
+#2 [internal] load metadata for docker.io/library/golang:1.27.3-bookworm
+#2 ...
+
+#3 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#3 DONE 0.7s
+
+#2 [internal] load metadata for docker.io/library/golang:1.27.3-bookworm
+#2 DONE 1.5s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B 0.2s done
+#4 DONE 0.2s
+
+#5 [stage-1 1/5] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#5 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e done
+#5 DONE 0.0s
+
+#6 [build 1/6] FROM docker.io/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0
+#6 resolve docker.io/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 done
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 84.08kB 0.3s done
+#7 DONE 0.3s
+
+#8 [build 2/6] WORKDIR /src
+#8 CACHED
+
+#9 [build 3/6] COPY go.mod go.sum ./
+#9 CACHED
+
+#10 [build 4/6] RUN go mod download
+#10 CACHED
+
+#11 [build 5/6] COPY . .
+#11 DONE 0.3s
+
+#12 [build 6/6] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /out/serve ./distance/local/cmd/serve  && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /out/dbctl ./distance/db/cmd/dbctl  && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /out/notify-stub ./distance/local/cmd/notify-stub
+#12 DONE 28.2s
+
+#13 [stage-1 2/5] RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates  && rm -rf /var/lib/apt/lists/*  && useradd --create-home --shell /bin/sh app
+#13 CACHED
+
+#14 [stage-1 3/5] COPY --from=build /out/serve /out/dbctl /out/notify-stub /usr/local/bin/
+#14 CACHED
+
+#15 [stage-1 4/5] COPY fly/entrypoint.sh /usr/local/bin/entrypoint.sh
+#15 CACHED
+
+#16 [stage-1 5/5] RUN chmod +x /usr/local/bin/entrypoint.sh  && chown -R app:app /usr/local/bin
+#16 CACHED
+
+#17 exporting to image
+#17 exporting layers done
+#17 exporting manifest sha256:b92bd179464bdff65d22f54d84c7eea394ae9975f6e4348e43d20eeb79ef4eb2 done
+#17 exporting config sha256:d18d087081d6b78e20f17a2452caa723bbc827687e917d8b9cbe493492843861 done
+#17 pushing layers for registry.fly.io/distance-ref-live:deployment-01M9F1KMD0FRYB276TSWJ350ZE@sha256:b92bd179464bdff65d22f54d84c7eea394ae9975f6e4348e43d20eeb79ef4eb2
+#17 pushing layer sha256:d18d087081d6b78e20f17a2452caa723bbc827687e917d8b9cbe493492843861
+#17 pushing layer sha256:54804e1db872cb40e19d1d43a39a3bbb8e8c9675a711e8c8811ea6c3cdb98384
+#17 pushing layer sha256:27ed80d1dffddead1335f42b73ea918a500cd6dfc76cdeed36d710b96d5fbad7
+#17 pushing layer sha256:ee886364c85d88b2573e57ffb9d1bfa71807161bac50698255a456e2837ff0be
+#17 pushing layer sha256:e3fe8648cd23bec31e3076c2a39df7541b59b3029dcb65e8d34dd2d91c4d36e8
+#17 pushing layer sha256:8563e86ccf045dcf95689f2dd85b14b5734724a04838b2981782374e1c101147
+#17 pushing layer sha256:54804e1db872cb40e19d1d43a39a3bbb8e8c9675a711e8c8811ea6c3cdb98384 0.8s done
+#17 pushing layers for registry.fly.io/distance-ref-live:deployment-01M9F1KMD0FRYB276TSWJ350ZE@sha256:b92bd179464bdff65d22f54d84c7eea394ae9975f6e4348e43d20eeb79ef4eb2 0.8s done
+#17 pushing layer sha256:d18d087081d6b78e20f17a2452caa723bbc827687e917d8b9cbe493492843861 0.8s done
+#17 pushing layer sha256:27ed80d1dffddead1335f42b73ea918a500cd6dfc76cdeed36d710b96d5fbad7 0.8s done
+#17 pushing layer sha256:ee886364c85d88b2573e57ffb9d1bfa71807161bac50698255a456e2837ff0be 0.8s done
+#17 pushing layer sha256:e3fe8648cd23bec31e3076c2a39df7541b59b3029dcb65e8d34dd2d91c4d36e8 0.8s done
+#17 pushing layer sha256:8563e86ccf045dcf95689f2dd85b14b5734724a04838b2981782374e1c101147 0.8s done
+#17 pushing manifest for registry.fly.io/distance-ref-live:deployment-01M9F1KMD0FRYB276TSWJ350ZE@sha256:b92bd179464bdff65d22f54d84c7eea394ae9975f6e4348e43d20eeb79ef4eb2
+#17 pushing manifest for registry.fly.io/distance-ref-live:deployment-01M9F1KMD0FRYB276TSWJ350ZE@sha256:b92bd179464bdff65d22f54d84c7eea394ae9975f6e4348e43d20eeb79ef4eb2 2.6s done
+#17 DONE 3.4s
+--> Build Summary:  (​)
+[38;5;252m--> Building image done[0m
+image: registry.fly.io/distance-ref-live:deployment-01M9F1KMD0FRYB276TSWJ350ZE
+image size: 81 MB
+
+Watch your deployment at https://fly.io/apps/distance-ref-live/monitoring
+
+Updating existing machines in 'distance-ref-live' with rolling strategy
+> Acquiring lease for 28656599a09e18
+> Acquired lease for 28656599a09e18
+> Updating machine config for 28656599a09e18
+> Updating 28656599a09e18 [app]
+> Updated machine config for 28656599a09e18
+> Waiting for machine 28656599a09e18 to reach a good state
+> Machine 28656599a09e18 reached started state
+> Running smoke checks on machine 28656599a09e18
+> Running machine checks on machine 28656599a09e18
+> Checking health of machine 28656599a09e18
+✔ Machine 28656599a09e18 is now in a good state
+> Clearing lease for 28656599a09e18
+✔ Cleared lease for 28656599a09e18
+Checking DNS configuration for distance-ref-live.fly.dev
+✓ DNS configuration verified
+
+Visit your newly deployed app at https://distance-ref-live.fly.dev/
+
+fly:deploy: 1 machine deployed
+fly:deploy: UI ready: https://distance-ref-live.fly.dev
+fly:deploy: sprite converged: distance-ref-agent
+fly:deploy: sprite arch: x86_64
+fly:deploy: sprite binaries built (amd64); model digest recorded
+600 /home/sprite/ref/agent/wake.json
+1bceb26f1e6432e9a27be13a73c84df7f27814012b101d09d8db202ddff98ec6  /home/sprite/ref/agent/agent
+599695384cc723ce61acffc4258fcfc98e115939026440f4b6c083a913fcfe9f  /home/sprite/ref/agent/sprite-wake
+e8b5388e757ff4df2ecddc956cd2ee25847ae58b89580f2e45507e26ec5818f4  /home/sprite/ref/agent/model.json
+fly:deploy: sprite files pushed + verified
+fly:deploy: service created (agent-wake :8080)
+fly:deploy: bearer verified live from inside (401)
+fly:deploy: URL public (bearer verified live first)
+fly:deploy: post-public probe 401 (listener gates, not the platform)
+fly:deploy: egress before: {"rules":[]}
+URL: https://api.sprites.dev/v1/sprites/distance-ref-agent/policy/network
+
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100    71    0     0  100    71      0     99 --:--:-- --:--:-- --:--:--    99100    71    0     0  100    71      0     90 --:--:-- --:--:-- --:--:--    90
+fly:deploy: egress narrowed to distance-ref-live.fly.dev (verified)
+Checking DNS configuration for distance-ref-live.fly.dev
+✓ DNS configuration verified
+fly:deploy: wake URL secret set (machine restarting)
+fly:deploy: smoke wake accepted (agent drains no_work — no runs exist)
+fly:deploy: no leaked holds after smoke
+fly:deploy: DEPLOYED (https://distance-ref-live.fly.dev ; sprite https://distance-ref-agent-lco.sprites.app)

@@ -1,0 +1,40 @@
+# Fly live-proof surface (D-FLY-04 owns preflight/owner-bind/deploy/status/proof/stop/destroy).
+# Live tier: every task here touches real Fly/Sprite/Neon resources (or refuses to).
+# CI proves local behavior only — these tasks never run in GitHub Actions.
+version: "3"
+
+tasks:
+  preflight:
+    desc: Read-only Fly/live readiness (CLI, login, org, names, region, repo)
+    cmds:
+      - ./scripts/fly/preflight.sh
+
+  owner-bind:
+    desc: ONE interactive owner step — bind Neon test-branch DSN + generate app tokens (hidden input)
+    cmds:
+      - ./scripts/fly/owner-bind.sh
+
+  deploy:
+    desc: Converge app + machine + sprite, push binaries/config, verify both network paths (refuses unless bound)
+    cmds:
+      - ./scripts/fly/deploy.sh
+
+  status:
+    desc: Read-only resource state (health, versions, secret names, config metadata — values never shown)
+    cmds:
+      - ./scripts/fly/status.sh
+
+  proof:
+    desc: Run one hosted acceptance battery (conversation|lifecycle|classes) with scrubbed evidence capture
+    cmds:
+      - ./scripts/fly/proof.sh {{.CLI_ARGS}}
+
+  stop:
+    desc: Stop the Machine after proving no Agent run is active (preserves app, sprite, database, evidence)
+    cmds:
+      - ./scripts/fly/stop.sh
+
+  destroy:
+    desc: IRREVERSIBLE — destroy sprite + app + local secret staging after typed confirmation (evidence preserved)
+    cmds:
+      - ./scripts/fly/destroy.sh

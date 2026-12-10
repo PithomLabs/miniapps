@@ -1,0 +1,101 @@
+== w6 browser battery ==
+PASS w6-page-200
+PASS w6-send-200
+PASS w6-send-accepted
+INFO conversation=cv_demo01 elapsed=1.9s
+PASS w6-inbound-durable
+PASS w6-agent-reply
+INFO reply elapsed=2.6s
+PASS w6-sse-reply
+PASS w6-sse-ids
+PASS w6-resume-quiet
+PASS w6-resume-replay
+PASS w6-refresh
+{"conversation": "cv_demo01", "events": 15, "elapsed_s": 64.4}
+PASS w6-conversation-complete
+== w6 sprite identity ==
+Name:            distance-ref-agent
+ID:              sprite-68cbdb8e-d29a-47fd-9719-ff3e5541cf6a
+Status:          warm
+Created:         2026-12-10T03:48:59Z
+Last running:    2026-12-10T04:29:30Z
+URL:             https://distance-ref-agent-lco.sprites.app
+Auth:            public
+{"org":"","sprite_id":"sprite-68cbdb8e-d29a-47fd-9719-ff3e5541cf6a","sprite_name":"distance-ref-agent","sprite_url":"https://distance-ref-agent-lco.sprites.app","version":"0.0.5"}
+== w6 service logs (wake receipt + agent execution) ==
+agent-wake.log
+---
+2026-12-10T03:49:36.328Z [stdout] sprite-wake: 2026/12/10 03:49:36 listening (tenant fixed, agent /home/sprite/ref/agent/agent)
+2026-12-10T03:55:47.381Z [stdout] sprite-wake: 2026/12/10 03:55:47 shutting down
+2026-12-10T03:56:27.863Z [stdout] sprite-wake: 2026/12/10 03:56:27 listening (tenant fixed, agent /home/sprite/ref/agent/agent)
+2026-12-10T03:57:10.362Z [stdout] sprite-wake: 2026/12/10 03:57:10 wake wake-deploy-smoke-d64308: agent started (run "deploy-smoke")
+2026-12-10T03:57:10.539Z [stdout] {"run_id":"","outcome":"no_work","reason":"","finished":false,"turns":0,"tool_calls":0,"model_calls":0,"tokens_in":0,"tokens_out":0,"receipts":null,"model_ref":"agent-p5"}
+2026-12-10T03:57:10.539Z [stdout] agent: run= outcome=no_work reason= finished=false turns=0 tools=0 models=0
+2026-12-10T03:57:10.541Z [stdout] sprite-wake: 2026/12/10 03:57:10 wake wake-deploy-smoke-d64308: agent exit 0
+2026-12-10T03:59:12.651Z [stdout] sprite-wake: 2026/12/10 03:59:12 shutting down
+2026-12-10T03:59:40.389Z [stdout] sprite-wake: 2026/12/10 03:59:40 listening (tenant fixed, agent /home/sprite/ref/agent/agent)
+2026-12-10T04:00:31.250Z [stdout] sprite-wake: 2026/12/10 04:00:31 wake wake-deploy-smoke-adf2f8: agent started (run "deploy-smoke")
+2026-12-10T04:00:31.292Z [stdout] {"run_id":"","outcome":"no_work","reason":"","finished":false,"turns":0,"tool_calls":0,"model_calls":0,"tokens_in":0,"tokens_out":0,"receipts":null,"model_ref":"agent-p5"}
+2026-12-10T04:00:31.292Z [stdout] agent: run= outcome=no_work reason= finished=false turns=0 tools=0 models=0
+2026-12-10T04:00:31.294Z [stdout] sprite-wake: 2026/12/10 04:00:31 wake wake-deploy-smoke-adf2f8: agent exit 0
+2026-12-10T04:16:02.586Z [stdout] sprite-wake: 2026/12/10 04:16:02 wake wake-diag-manual-1-2381a6: agent started (run "diag-manual-1")
+2026-12-10T04:16:03.038Z [stdout] {"run_id":"rn_9cbf377ba3b3743f117d8fcd6aa4f0bb","outcome":"done","reason":"","finished":true,"turns":1,"tool_calls":1,"model_calls":2,"tokens_in":15,"tokens_out":45,"receipts":["rcp_rn_9cbf377ba3b3743f117d8fcd6aa4f0bb_tc_1_0"],"model_ref":"agent-p5"}
+2026-12-10T04:16:03.038Z [stdout] agent: run=rn_9cbf377ba3b3743f117d8fcd6aa4f0bb outcome=done reason= finished=true turns=1 tools=1 models=2
+2026-12-10T04:16:03.040Z [stdout] sprite-wake: 2026/12/10 04:16:03 wake wake-diag-manual-1-2381a6: agent exit 0
+2026-12-10T04:19:53.001Z [stdout] sprite-wake: 2026/12/10 04:19:53 shutting down
+2026-12-10T04:20:18.222Z [stdout] sprite-wake: 2026/12/10 04:20:18 listening (tenant fixed, agent /home/sprite/ref/agent/agent)
+2026-12-10T04:21:06.693Z [stdout] sprite-wake: 2026/12/10 04:21:06 wake wake-deploy-smoke-6f77f6: agent started (run "deploy-smoke")
+2026-12-10T04:21:06.788Z [stdout] {"run_id":"","outcome":"no_work","reason":"","finished":false,"turns":0,"tool_calls":0,"model_calls":0,"tokens_in":0,"tokens_out":0,"receipts":null,"model_ref":"agent-p5"}
+2026-12-10T04:21:06.788Z [stdout] agent: run= outcome=no_work reason= finished=false turns=0 tools=0 models=0
+2026-12-10T04:21:06.790Z [stdout] sprite-wake: 2026/12/10 04:21:06 wake wake-deploy-smoke-6f77f6: agent exit 0
+2026-12-10T04:22:06.477Z [stdout] sprite-wake: 2026/12/10 04:22:06 wake wake-rn-72aca52131143bc665ea35d7c982b-349318: agent started (run "rn_72aca52131143bc665ea35d7c982bb59")
+2026-12-10T04:22:06.950Z [stdout] {"run_id":"rn_72aca52131143bc665ea35d7c982bb59","outcome":"done","reason":"","finished":true,"turns":1,"tool_calls":1,"model_calls":2,"tokens_in":15,"tokens_out":45,"receipts":["rcp_rn_72aca52131143bc665ea35d7c982bb59_tc_1_0"],"model_ref":"agent-p5"}
+2026-12-10T04:22:06.950Z [stdout] agent: run=rn_72aca52131143bc665ea35d7c982bb59 outcome=done reason= finished=true turns=1 tools=1 models=2
+2026-12-10T04:22:06.952Z [stdout] sprite-wake: 2026/12/10 04:22:06 wake wake-rn-72aca52131143bc665ea35d7c982b-349318: agent exit 0
+2026-12-10T04:23:45.241Z [stdout] sprite-wake: 2026/12/10 04:23:45 wake wake-rn-ce6b0b4baf443ee6be98a79302e20-9e5eeb: agent started (run "rn_ce6b0b4baf443ee6be98a79302e20ba8")
+2026-12-10T04:23:45.653Z [stdout] {"run_id":"rn_ce6b0b4baf443ee6be98a79302e20ba8","outcome":"done","reason":"","finished":true,"turns":1,"tool_calls":1,"model_calls":2,"tokens_in":15,"tokens_out":45,"receipts":["rcp_rn_ce6b0b4baf443ee6be98a79302e20ba8_tc_1_0"],"model_ref":"agent-p5"}
+2026-12-10T04:23:45.653Z [stdout] agent: run=rn_ce6b0b4baf443ee6be98a79302e20ba8 outcome=done reason= finished=true turns=1 tools=1 models=2
+2026-12-10T04:23:45.655Z [stdout] sprite-wake: 2026/12/10 04:23:45 wake wake-rn-ce6b0b4baf443ee6be98a79302e20-9e5eeb: agent exit 0
+2026-12-10T04:27:01.738Z [stdout] sprite-wake: 2026/12/10 04:27:01 wake wake-rn-1d6fd7b1e0e6d4a739c168a62d931-8ac17c: agent started (run "rn_1d6fd7b1e0e6d4a739c168a62d931f50")
+2026-12-10T04:27:02.292Z [stdout] {"run_id":"rn_1d6fd7b1e0e6d4a739c168a62d931f50","outcome":"done","reason":"","finished":true,"turns":1,"tool_calls":1,"model_calls":2,"tokens_in":15,"tokens_out":45,"receipts":["rcp_rn_1d6fd7b1e0e6d4a739c168a62d931f50_tc_1_0"],"model_ref":"agent-p5"}
+2026-12-10T04:27:02.292Z [stdout] agent: run=rn_1d6fd7b1e0e6d4a739c168a62d931f50 outcome=done reason= finished=true turns=1 tools=1 models=2
+2026-12-10T04:27:02.293Z [stdout] sprite-wake: 2026/12/10 04:27:02 wake wake-rn-1d6fd7b1e0e6d4a739c168a62d931-8ac17c: agent exit 0
+2026-12-10T04:29:30.061Z [stdout] sprite-wake: 2026/12/10 04:29:30 wake wake-rn-aec332fd2d07216bc3d4e2d4be152-9d0536: agent started (run "rn_aec332fd2d07216bc3d4e2d4be15290a")
+2026-12-10T04:29:30.465Z [stdout] {"run_id":"rn_aec332fd2d07216bc3d4e2d4be15290a","outcome":"done","reason":"","finished":true,"turns":1,"tool_calls":1,"model_calls":2,"tokens_in":15,"tokens_out":45,"receipts":["rcp_rn_aec332fd2d07216bc3d4e2d4be15290a_tc_1_0"],"model_ref":"agent-p5"}
+2026-12-10T04:29:30.465Z [stdout] agent: run=rn_aec332fd2d07216bc3d4e2d4be15290a outcome=done reason= finished=true turns=1 tools=1 models=2
+2026-12-10T04:29:30.466Z [stdout] sprite-wake: 2026/12/10 04:29:30 wake wake-rn-aec332fd2d07216bc3d4e2d4be152-9d0536: agent exit 0
+== w6 task list (must be empty after) ==
+{"tasks":[]}
+== w6 machine state + recent logs ==
+28656599a09e18 started iad
+[2m2026-12-10T04:20:50Z[0m runner[28656599a09e18] [32miad[0m [[34minfo[0m]Machine created and started in 3.413s
+[2m2026-12-10T04:20:50Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]2026/12/10 04:20:50 INFO SSH listening listen_address=[fdaa:0:115f:a7b:3b9:e74f:4f96:2]:22
+[2m2026-12-10T04:20:50Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]host=ep-sparkling-hill-aq27nk1k.c-8.us-east-1.aws.neon.tech migrated=19 v3=ok
+[2m2026-12-10T04:20:50Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]entrypoint: seed (idempotent)
+[2m2026-12-10T04:20:50Z[0m health[28656599a09e18] [32miad[0m [[31merror[0m]Health check 'servicecheck-00-http-8080' on port 8080 has failed. Your app is not responding properly. Services exposed on ports [80, 443] will have intermittent failures until the health check passes.
+[2m2026-12-10T04:20:50Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]host=ep-sparkling-hill-aq27nk1k.c-8.us-east-1.aws.neon.tech demo=tn_demo01/pr_demo01/ct_demo01/cv_demo01
+[2m2026-12-10T04:20:50Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]notify-stub: on 127.0.0.1:18099
+[2m2026-12-10T04:20:51Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]serve: ui on 0.0.0.0:8080
+[2m2026-12-10T04:20:51Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]serve: core dispatch: remote Sprite wake
+[2m2026-12-10T04:20:51Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]serve: core on 127.0.0.1:8182
+[2m2026-12-10T04:20:52Z[0m health[28656599a09e18] [32miad[0m [[34minfo[0m]Health check 'servicecheck-00-http-8080' on port 8080 is now passing.
+[2m2026-12-10T04:21:30Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]2026/12/10 04:21:30 INFO New SSH session email=[identity-redacted] verified=true
+[2m2026-12-10T04:22:37Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:22:37.517Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=54
+[2m2026-12-10T04:22:38Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:22:38.519Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=54
+[2m2026-12-10T04:22:56Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]2026/12/10 04:22:56 INFO New SSH session email=[identity-redacted] verified=true
+[2m2026-12-10T04:22:56Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:22:56.500Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=54
+[2m2026-12-10T04:24:12Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:24:12.145Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=54
+[2m2026-12-10T04:24:15Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:24:15.305Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=56
+[2m2026-12-10T04:24:17Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:24:17.376Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=56
+[2m2026-12-10T04:24:34Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:24:34.328Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=56
+[2m2026-12-10T04:25:53Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:25:53.901Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=56
+[2m2026-12-10T04:27:32Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:27:32.190Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=58
+[2m2026-12-10T04:27:34Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:27:34.253Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=58
+[2m2026-12-10T04:27:51Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:27:51.072Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=58
+[2m2026-12-10T04:28:46Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:28:46.942Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=54
+[2m2026-12-10T04:29:11Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:29:11.040Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=58
+[2m2026-12-10T04:29:57Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:29:57.070Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=56
+[2m2026-12-10T04:30:00Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:30:00.230Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=60
+[2m2026-12-10T04:30:01Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:30:01.294Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=60
+[2m2026-12-10T04:30:17Z[0m app[28656599a09e18] [32miad[0m [[34minfo[0m]time=2026-12-10T04:30:17.071Z level=ERROR msg="jobexecutor.JobExecutor: Unhandled job kind" kind=agent.poll job_id=60
+PASS w6-platform-evidence

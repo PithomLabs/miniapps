@@ -1,0 +1,20 @@
+# Live lineage verification transcript (D-FLY-09)
+# date: 2026-12-10T10:05:09Z
+# cmd: bash scripts/fly/neon-lineage.sh <bound-host> </dev/null
+# IDs/hostnames redacted per security-first rule; full values print at owner terminal
+
+lineage: host -> endpoint ep-<redacted> branch br-<redacted> project <project-redacted>
+lineage: chain depth 1, root br-<redacted>
+lineage: id=br-<redacted>
+lineage: name=production
+lineage: parent=
+lineage: created=2026-12-10T03:26:08Z
+lineage: ---
+fly: no TTY: attestation requires interaction; refusing
+SCRIPT exit=2 (fail-closed at attestation gate: no TTY)
+(no .fly/lineage.json written — state untouched)
+
+# Corroborating read-only metadata (same session):
+# - project branches: branch_count=1 (single-branch project)
+# - project created: 2026-12-10T03:26:08Z, region aws-us-east-1
+# - branch created: 2026-12-10T03:26:08Z; empty + PG18 at bind 03:43Z

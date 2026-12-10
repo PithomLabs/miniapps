@@ -72,6 +72,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /demo/d-start", s.handleDemoDStart)
 	mux.HandleFunc("POST /demo/d-decide", s.handleDemoDDecide)
 	mux.HandleFunc("GET /{$}", s.handlePage)
+	// Hosted agent edge (structural relay; Core enforces auth).
+	mux.HandleFunc("/_agent/", s.handleAgentProxy)
 	return mux
 }
 

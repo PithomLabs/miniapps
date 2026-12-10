@@ -1,0 +1,52 @@
+# Prompt9 gates transcript (D-FLY-09)
+
+Date: 2026-12-10. Branch: `distance/fly-live-poc`.
+HEAD at run time: `2cbe4f3` + F2 working tree.
+F1 code: `2cbe4f3`. F2 code + all d-fly-09 evidence: `49b930c`.
+All commands run in the `miniapps-fly-live` worktree.
+
+## Gate results
+
+| Gate | Command | Exit | Result |
+|---|---|---|---|
+| format | `gofmt -l .` | 0 | clean (no output) |
+| vet | `go vet ./distance/agent/... ./scripts/` | 0 | clean |
+| agent race | `go test ./distance/agent/... -race -count=1` | 0 | 8 pkgs ok, 0 FAIL |
+| scripts | `go test ./scripts/ -count=1` | 0 | ok 17s (incl. 12-row lineage matrix) |
+| unit | `task test:unit` | 0 | PASS |
+| integration | `task test:integration` | 0 | 36 ok, 0 FAIL |
+| lifecycle | `task test:lifecycle` | 0 | 7/7 PASS solo |
+| evidence | `task evidence:collect` | 0 | tracker 62 cards PASS, structure PASS |
+| script syntax | `bash -n scripts/fly/neon-lineage.sh` | 0 | OK (+ `chmod +x`) |
+
+## Honesty note — lifecycle contention
+
+One `task test:lifecycle` run showed 4 FAILs
+(`TestLifecycleUIConversation`, `TestLifecycleAgentRoleE2E`,
+`TestLifecycleDemoClassA`, `TestLifecycleDemoFlow`) while the
+agent was concurrently running overlapping integration +
+lifecycle suites (port/DB contention, self-inflicted). Two
+subsequent SOLO runs: 7/7 PASS, 0 FAIL. No test was narrowed,
+skipped, or weakened; no code change was needed.
+
+## F1 red-proof (preserved)
+
+`TestChildEnvAllowlisted`: old listener code FAILS (ambient
+leak reproduced); new `buildChildEnv` PASSES. `env -i`
+control distinguishes shell-synthesized `PWD`.
+
+## F2 red basis (structural)
+
+Every `TestFlyLineageMatrix` refuse-scenario passes the OLD
+flow: foreign hosts passed the old suffix check, ancestry was
+never walked (d-fly-08 accepted lineage claims with unwalked
+ancestry). The matrix asserts the NEW gates refuse them.
+
+## Live verification
+
+Read-only `neon-lineage.sh` run against the bound branch:
+mechanism PROVEN (exact endpoint match, gap-free depth-1
+chain to root, single-branch fresh-today project); script
+exit 2 at the owner-attestation gate (no TTY — correct
+fail-closed); no state written. Redacted transcript:
+`lineage-live-v1.log`.

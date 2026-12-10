@@ -1,0 +1,34 @@
+== w8 browser battery ==
+PASS w8-page-200
+PASS w8-a
+PASS w8-c
+PASS w8-d-start-approve
+PASS w8-d-approve
+PASS w8-d-start-reject
+PASS w8-d-reject
+PASS w8-send-200
+PASS w8-send-accepted
+PASS w8-sse-live
+{"a_request_id": "req_a70551abc6618b2f395ab06b007ffe46", "flows": {"approve": {"exec_ref": "v1:e98b252f2f4ef2c7053907cf06bb07b46d181fb6382cb49a8cd110bae9f256da", "request_id": "req_ae04888f6c9e0910eab2cc71c6640b2c", "status": "approved"}, "reject": {"exec_ref": "v1:19050235fc5af041aad1ed46db8b269cf88c25c4e6689cdcbcd5e96fbd68daf7", "request_id": "req_b68da15eded7a34c904df0895832f3f9", "status": "rejected"}}, "conversation": "cv_demo01"}
+PASS w8-browser-complete
+w8 ids: request=req_a70551abc6618b2f395ab06b007ffe46
+== w8 class B one-effect proof ==
+PASS w8-b-effect-once (hist id=131 kind=miniapp.job state=completed attempt=1 key=ack:req_a70551abc6618b2f395ab06b007ffe46 err="")
+PASS w8-b-receipt-once (duplicates-seen-anywhere=0)
+NOTE w8-b-retry: duplicate/redelivery convergence carried from local proof (D-REF-04 + demo suite); hosted shows single execution
+== w8 pre-restart state ==
+machine before: ['28656599a09e18']
+== w8 machine restart ==
+Restarting machine 28656599a09e18
+  Waiting for 28656599a09e18 to become healthy (started, 0/1)
+  Waiting for 28656599a09e18 to become healthy (started, 1/1)
+Machine 28656599a09e18 restarted successfully!
+PASS w8-restart-ready
+== w8 persistence after restart ==
+PASS w8-conversation-persists
+PASS w8-flow-persists (idempotent re-decide: approved )
+== w8 SSE after restart ==
+PASS w8-sse-after-restart
+== w8 resource audit ==
+PASS w8-count-audit (1 app, 1 machine, 1 sprite)
+PASS w8-classes-complete

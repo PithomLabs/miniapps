@@ -53,8 +53,17 @@
 | D-REF-04 | Class B acknowledge Job + fake Effect | done | plans/evidence/d-ref-04/classb-proof.json |
 | D-REF-05 | Class C import-samples Batch | done | plans/evidence/d-ref-05/classc-proof.json |
 | D-REF-06 | Class D approval Flow + UI decision | done | plans/evidence/d-ref-06/classd-proof.json |
-| D-REF-07 | Demo tasks up/test/down/fly | todo | plans/evidence/d-ref-07/demo-proof.json |
-| D-REF-08 | Acceptance + diagram + report + PR | todo | plans/evidence/d-ref-08/acceptance-proof.json |
+| D-REF-07 | Demo tasks up/test/down/fly | done | plans/evidence/d-ref-07/demo-proof.json |
+| D-REF-08 | Acceptance + diagram + report + PR | done | plans/evidence/d-ref-08/acceptance-proof.json |
+| D-FLY-00 | Preflight, base verify, resource plan | done | plans/evidence/d-fly-00/preflight-proof.json |
+| D-FLY-01 | Hosted transport (proxy, remote client, waker) | done | plans/evidence/d-fly-01/transport-proof.json |
+| D-FLY-02 | Sprite listener, Service, Tasks hold | done | plans/evidence/d-fly-02/listener-proof.json |
+| D-FLY-03 | Dockerfile, entrypoint, fly.toml | done | plans/evidence/d-fly-03/packaging-proof.json |
+| D-FLY-04 | fly:* tasks + secure binding | done | plans/evidence/d-fly-04/tasks-proof.json |
+| D-FLY-05 | Provision 1+1+1, deploy, verify paths | done | plans/evidence/d-fly-05/deploy-proof.json |
+| D-FLY-06 | Browser-to-Sprite 12-step proof | done | plans/evidence/d-fly-06/conversation-proof.json |
+| D-FLY-07 | Warm/cold wake + task-leak audit | done | plans/evidence/d-fly-07/lifecycle-proof.json |
+| D-FLY-08 | Hosted A-D, restart, evidence, PR | done | plans/evidence/d-fly-08/hosted-proof.json |
 
 Deferred set filed at G7 close (D-P1-06..11); G7 closed, P1-later executing.
 P2 cards filed as todo (A-18 prep precedent); P2 implementation starts only

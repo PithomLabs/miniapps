@@ -54,6 +54,9 @@ func (s *stub) send(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.seen[in.Effect]; !ok {
 		s.seen[in.Effect] = in
 		s.rec = append(s.rec, in)
+		fmt.Printf("notify-stub: receipt effect=%s request=%s\n", in.Effect, in.RequestID)
+	} else {
+		fmt.Printf("notify-stub: duplicate effect=%s (deduped)\n", in.Effect)
 	}
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
