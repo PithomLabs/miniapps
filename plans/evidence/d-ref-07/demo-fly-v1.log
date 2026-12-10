@@ -1,0 +1,16 @@
+=== cmd: task demo:fly (must refuse: OWNER ACTION, exit 2)
+=== base: d54ebfb distance/ref-miniapp-poc (uncommitted WP7)
+=== date: 2026-12-10T01:37:58Z
+
+task: [demo:fly] ./scripts/demo/demo.sh fly
+demo:fly is OWNER ACTION (frozen — never runs from an agent session).
+
+The hosted leg needs, all owner-held:
+  1. Fly access (flyctl authenticated; Sprite app provisioned).
+  2. A Sprite-side agent listener (the P5 agent speaks Core HTTP;
+     Sprite wake delivery to that listener is undeployed).
+  3. Core wake bindings (Sprite URL + bearer — no placeholders exist).
+
+Unblock: provision 1–3 from an owner terminal, then re-run with the
+bindings exported. This command provisions nothing and spends nothing.
+task: Failed to run task "demo:fly": exit status 2

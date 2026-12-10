@@ -1,0 +1,8 @@
+=== cmd: task demo:up (disposable Docker PG18 + migrate + seed + serve)
+=== base: d54ebfb distance/ref-miniapp-poc (uncommitted WP7)
+=== date: 2026-12-10T01:37:12Z
+
+task: [demo:up] ./scripts/demo/demo.sh up
+demo: up (miniapps-demo-pg18-412805-216707897636 PG18, ui http://127.0.0.1:8181)
+demo: next: task demo:test (proof) — or open the UI URL in a browser
+post-up demo containers: miniapps-demo-pg18-412805-216707897636

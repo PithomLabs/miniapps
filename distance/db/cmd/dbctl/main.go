@@ -1,6 +1,7 @@
 // Command dbctl drives Distance schema operations (D-P2-02, D-REF-03):
 //
 //	dbctl up      apply pending SQL migrations + river tables + v3 runtime schema (idempotent)
+//	dbctl seed-demo  seed the POC demo identity (tenant/project/contact/conversation/ledger)
 //	dbctl status  print applied version, river presence, PG major (read-only)
 //
 // DSN resolves as DISTANCE_DATABASE_URL (explicit wins) else ./.dev/dsn
@@ -40,8 +41,8 @@ func hostOf(dsn string) string {
 }
 
 func main() {
-	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "seed") {
-		fmt.Fprintln(os.Stderr, "usage: dbctl up|status|seed")
+	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "seed" && os.Args[1] != "seed-demo") {
+		fmt.Fprintln(os.Stderr, "usage: dbctl up|status|seed|seed-demo")
 		os.Exit(2)
 	}
 	dsn, err := resolveDSN()
@@ -76,6 +77,22 @@ func main() {
 		}
 		fmt.Printf("host=%s seeded v=%d tenants=%d projects=%d users=%d jobs=%d convs=%d\n",
 			hostOf(dsn), res.Version, res.Tenants, res.Projects, res.Users, res.Jobs, res.Conversations)
+		return
+	}
+	if os.Args[1] == "seed-demo" {
+		pool, err := pgxpool.New(ctx, dsn)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: pool:", err)
+			os.Exit(1)
+		}
+		defer pool.Close()
+		demo, err := distance_seed.SeedDemo(ctx, pool)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dbctl: seed-demo:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("host=%s demo=%s/%s/%s/%s\n",
+			hostOf(dsn), demo.Tenant, demo.Project, demo.Contact, demo.Conversation)
 		return
 	}
 	ver, err := distance_db.Migrate(ctx, dsn)

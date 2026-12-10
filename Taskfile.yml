@@ -7,6 +7,7 @@ includes:
   dev: ./Taskfile.dev.yml
   db: ./Taskfile.db.yml
   agent: ./Taskfile.agent.yml
+  demo: ./Taskfile.demo.yml
 # Later phases add: slack, fly, neon (live surfaces stay gated).
 
 tasks:

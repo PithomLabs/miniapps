@@ -1,0 +1,23 @@
+# POC demo surface (D-REF-07 owns up/test/down/fly).
+version: "3"
+
+tasks:
+  up:
+    desc: Start the disposable demo stack (Docker PG18 + notify-stub + Core + UI)
+    cmds:
+      - ./scripts/demo/demo.sh up
+
+  test:
+    desc: Scripted local proof against the running demo (refuses unless up)
+    cmds:
+      - ./scripts/demo/demo.sh test
+
+  down:
+    desc: Stop demo procs + remove the recorded container + clear state (idempotent)
+    cmds:
+      - ./scripts/demo/demo.sh down
+
+  fly:
+    desc: Hosted Sprite leg — OWNER ACTION, always refuses (never provisions)
+    cmds:
+      - ./scripts/demo/demo.sh fly

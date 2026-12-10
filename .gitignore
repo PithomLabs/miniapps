@@ -23,3 +23,6 @@ coverage*.html
 
 # P2 local-dev state (DSNs, generated secrets — never committed)
 /.dev/
+
+# POC demo state (container records, pids, logs — never committed)
+/.demo/

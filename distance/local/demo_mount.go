@@ -18,11 +18,17 @@ import (
 // the service bearer (loopback + service auth, same posture as the
 // other Core APIs — the browser never calls it directly; the UI
 // process relays with session + CSRF). dsn opens the demo host's
-// durable kernel stores; notifyURL binds the ack capability (a dead
-// URL fails closed at execution, never silently). Workers start
-// with the mount (serve boots execution; tests control it
-// explicitly). The v3 schema must be release-migrated first
-// (RequireDemoSchema at boot refuses otherwise).
+// durable kernel stores; notifyURL binds the ack capability (it
+// MUST be alive: a refused provider classifies OutcomeUnknown,
+// execb parks the job on a 30s Held snooze that never burns an
+// attempt — silent non-progress until the provider answers).
+// Workers start
+// with the mount and run for the PROCESS lifetime: ctx bounds
+// construction only — starting workers on it would silently halt
+// all execution at expiry (found red: a bounded boot ctx froze
+// every demo worker with zero errors). The v3 schema must be
+// release-migrated first (RequireDemoSchema at boot refuses
+// otherwise).
 func (s *Server) MountDemo(ctx context.Context, token []byte, dsn, notifyURL string) error {
 	if s.Role != RoleCore {
 		return fmt.Errorf("local: demo API mounts on core only (role %q)", s.Role)
@@ -37,7 +43,7 @@ func (s *Server) MountDemo(ctx context.Context, token []byte, dsn, notifyURL str
 	if err != nil {
 		return err
 	}
-	if err := h.StartWorkers(ctx); err != nil {
+	if err := h.StartWorkers(context.Background()); err != nil {
 		h.Close()
 		return err
 	}
