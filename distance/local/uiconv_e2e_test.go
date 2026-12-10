@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,18 +21,12 @@ import (
 	"github.com/PithomLabs/miniapps/distance/db/store"
 )
 
-// TestLifecycleUIConversation proves the WP1 conversation path end
-// to end with real processes and a real database: browser → UI →
-// Core intake (pending run) → [WP2-gap step: running transition] →
+// TestLifecycleUIConversation proves the conversation path end to
+// end with real processes and a real database: browser → UI → Core
+// intake (pending run) → dispatch worker (running + sidecar wake) →
 // scripted agent (respond proposal) → page + SSE show both sides.
-//
-// The running transition below is the ONE documented shortcut:
-// intake creates pending runs and the P4 dispatch worker (which
-// marks running + wakes) is not yet wired into serve — WP2 wires
-// it with the real Waker and this step disappears. Everything else
-// in this drill is the real path (real UI relay, real intake
-// attaching to the seeded funded demo conversation, real agent
-// binary, real DB, UI env DSN-stripped).
+// No seeding shortcuts: the run lifecycle runs entirely through
+// production paths (WP2 closed the WP1 pending→running gap-step).
 func TestLifecycleUIConversation(t *testing.T) {
 	dsn := testDSNLifecycle(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -53,8 +46,31 @@ func TestLifecycleUIConversation(t *testing.T) {
 	s := store.New(pool)
 
 	serveBin, agentBin := buildServe(t), buildAgent(t)
+	// Scripted sidecar model (written before Core boots: Core's
+	// wake passes this script to every spawned agent).
+	script := []map[string]any{
+		{"text": "", "calls": []map[string]any{
+			{"name": "respond", "input": map[string]any{
+				"channel": "web", "body": "Yes — I can book one for you.",
+				"idempotency_key": "ui-e2e-r1",
+			}},
+		}, "tokens_in": 10, "tokens_out": 20, "stop": "tool_use"},
+		{"text": "done.", "calls": []map[string]any{},
+			"tokens_in": 5, "tokens_out": 5, "stop": "complete"},
+	}
+	rawScript, err := json.Marshal(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scriptPath := filepath.Join(t.TempDir(), "model.json")
+	if err := os.WriteFile(scriptPath, rawScript, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	uiP := startRole(t, serveBin, dsn, RoleUI, testUIPort)
-	core := startRole(t, serveBin, dsn, RoleCore, testCorePort)
+	core := startRole(t, serveBin, dsn, RoleCore, testCorePort,
+		"DISTANCE_AGENT_BIN="+agentBin,
+		"DISTANCE_AGENT_MODEL_SCRIPT="+scriptPath,
+	)
 	defer func() { _ = uiP.Kill(); _ = core.Kill() }()
 	waitHealthy(t, testUIPort, 20*time.Second)
 	waitHealthy(t, testCorePort, 20*time.Second)
@@ -107,63 +123,44 @@ func TestLifecycleUIConversation(t *testing.T) {
 		t.Fatalf("message: %+v %v", msg, err)
 	}
 	rn, err := s.GetAgentRun(ctx, demo.Tenant, runID)
-	if err != nil || rn.Status != store.RunPending {
+	if err != nil || (rn.Status != store.RunPending && rn.Status != store.RunRunning) {
 		t.Fatalf("run: %+v %v", rn, err)
 	}
 	lg, err := s.GetLedger(ctx, demo.Tenant, "lg_run_"+runID)
 	if err != nil || lg.CapMinor != seed.DemoLedgerCap {
 		t.Fatalf("run ledger: %+v %v", lg, err)
 	}
-	// [WP2-gap step] dispatch worker's exact running effect.
-	if err := s.UpdateAgentRun(ctx, demo.Tenant, runID, store.RunRunning, nil, ""); err != nil {
-		t.Fatalf("running flip: %v", err)
-	}
-
-	// Scripted agent: one respond call, then final text.
-	script := []map[string]any{
-		{"text": "", "calls": []map[string]any{
-			{"name": "respond", "input": map[string]any{
-				"channel": "web", "body": "Yes — I can book one for you.",
-				"idempotency_key": "ui-e2e-r1",
-			}},
-		}, "tokens_in": 10, "tokens_out": 20, "stop": "tool_use"},
-		{"text": "done.", "calls": []map[string]any{},
-			"tokens_in": 5, "tokens_out": 5, "stop": "complete"},
-	}
-	raw, err := json.Marshal(script)
-	if err != nil {
-		t.Fatal(err)
-	}
-	scriptPath := filepath.Join(t.TempDir(), "model.json")
-	if err := os.WriteFile(scriptPath, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(ctx, serveBin,
-		"--role", "agent",
-		"--agent-bin", agentBin,
-		"--core-url", fmt.Sprintf("http://127.0.0.1:%d", testCorePort),
-		"--tenant", demo.Tenant,
-		"--bootstrap-env", "DISTANCE_AGENT_BOOTSTRAP",
-		"--", "--model-script", scriptPath, "--max-turns", "5",
-	)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	for _, e := range os.Environ() {
-		if strings.HasPrefix(e, "DISTANCE_DATABASE_URL=") {
-			continue
+	// Dispatch (pending→running) + sidecar wake + scripted agent run
+	// entirely inside Core now — poll for convergence (River fetch +
+	// process spawn latency, bounded).
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		cur, err := s.GetAgentRun(ctx, demo.Tenant, runID)
+		if err != nil {
+			t.Fatal(err)
 		}
-		cmd.Env = append(cmd.Env, e)
+		if cur.Status == "succeeded" {
+			break
+		}
+		if cur.Status != store.RunPending && cur.Status != store.RunRunning {
+			t.Fatalf("run went %s (want succeeded)", cur.Status)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("run stalled at %s", cur.Status)
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
-	cmd.Env = append(cmd.Env, "DISTANCE_AGENT_BOOTSTRAP="+testBootstrap)
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("agent role exit: %v\nstderr: %s", err, stderr.String())
+	// Dispatch proof (durable, race-free): the worker recorded its
+	// dispatched attempt (polling could miss the running state on a
+	// fast loop — the attempt row cannot lie).
+	var outcome string
+	if err := pool.QueryRow(ctx, `SELECT outcome FROM run_attempts
+		WHERE run_id = $1 AND tenant_id = $2 ORDER BY n DESC LIMIT 1`,
+		runID, demo.Tenant).Scan(&outcome); err != nil || outcome != "dispatched" {
+		t.Fatalf("attempt outcome: %q %v", outcome, err)
 	}
-	// Converged: run succeeded, proposal message durable (exactly
-	// two rows added this drill: the user message + the proposal).
-	rn2, err := s.GetAgentRun(ctx, demo.Tenant, runID)
-	if err != nil || rn2.Status != "succeeded" {
-		t.Fatalf("run status: %+v %v", rn2, err)
-	}
+	// Converged: proposal message durable (exactly two rows added
+	// this drill: the user message + the proposal).
 	msgsAfter, err := s.ListMessages(ctx, demo.Tenant, cv)
 	if err != nil || len(msgsAfter) != len(msgsBefore)+2 {
 		t.Fatalf("messages: %d (was %d)", len(msgsAfter), len(msgsBefore))

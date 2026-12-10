@@ -1,0 +1,24 @@
+=== cmd: WP2 wake path battery (wake hermetic; dispatch + full local drills on disposable PG18)
+=== via: go test ./distance/core/wake/ + test-db.sh legs (disposable Docker PG18, -race, reaped after)
+=== base: 15cf2f6 distance/ref-miniapp-poc (uncommitted WP2)
+=== date: 2026-12-09T23:59:37Z
+--- wake (hermetic, -v):
+--- PASS: TestSidecarWake (0.01s)
+--- PASS: TestSidecarCancel (0.30s)
+--- PASS: TestSidecarConfig (0.00s)
+--- PASS: TestManualWake (0.00s)
+ok  	github.com/PithomLabs/miniapps/distance/core/wake	1.324s
+--- local (full, -v):
+--- PASS: TestLifecycleAgentRoleE2E (1.76s)
+--- PASS: TestDispatchRunner (0.36s)
+--- PASS: TestLifecycleKillRestart (0.94s)
+--- PASS: TestLifecycleSupervisorStopsClean (0.90s)
+--- PASS: TestLifecycleUIConversation (2.05s)
+ok  	github.com/PithomLabs/miniapps/distance/local	7.028s
+--- guards:
+role-guard: PASS
+dsn-guard: PASS
+=== exit: 0
+--- P5 reclaim composition (kill drills + turn suite, still green):
+ok  	github.com/PithomLabs/miniapps/distance/agent/cmd/agent	3.186s
+ok  	github.com/PithomLabs/miniapps/distance/agent/turn	1.297s

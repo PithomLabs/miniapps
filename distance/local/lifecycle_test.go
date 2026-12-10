@@ -90,8 +90,9 @@ func waitHealthy(t *testing.T, port int, timeout time.Duration) {
 // startRole launches one server role. Core children get the DSN +
 // drain credential + UI service token; UI children get the Core
 // URL + service token + session secret and NO DSN (proves the
-// DB-free UI launch — a DSN-requiring UI fails here).
-func startRole(t *testing.T, bin, dsn, role string, port int) *os.Process {
+// DB-free UI launch — a DSN-requiring UI fails here). extra
+// appends k=v pairs (e.g. sidecar wake config for Core).
+func startRole(t *testing.T, bin, dsn, role string, port int, extra ...string) *os.Process {
 	t.Helper()
 	cmd := exec.Command(bin, "--role", role, "--port", fmt.Sprint(port))
 	for _, e := range os.Environ() {
@@ -113,6 +114,7 @@ func startRole(t *testing.T, bin, dsn, role string, port int) *os.Process {
 			"DISTANCE_UI_SESSION_SECRET="+testSessionSecret,
 		)
 	}
+	cmd.Env = append(cmd.Env, extra...)
 	cmd.Stdout, cmd.Stderr = nil, nil
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start %s: %v", role, err)

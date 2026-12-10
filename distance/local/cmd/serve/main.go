@@ -40,10 +40,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/PithomLabs/miniapps/distance/core/wake"
+	"github.com/PithomLabs/miniapps/distance/core/worker"
 	distancedb "github.com/PithomLabs/miniapps/distance/db"
 	"github.com/PithomLabs/miniapps/distance/db/seed"
 	"github.com/PithomLabs/miniapps/distance/local"
 	"github.com/PithomLabs/miniapps/distance/ui"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func resolveDSN() (string, error) {
@@ -130,8 +133,45 @@ func runServer(role string, port int) int {
 			fmt.Fprintln(os.Stderr, "serve: mount UI API:", err)
 			return 1
 		}
+		if err := startDispatch(role, port, dsn, srv.Pool); err != nil {
+			fmt.Fprintln(os.Stderr, "serve:", err)
+			return 1
+		}
 	}
 	return listenServe(role, port, srv.Handler())
+}
+
+// startDispatch starts the dispatch-only worker on Core: pending
+// runs mark running through the D-P4-06 budgets gate, then wake.
+// The waker is the sidecar when an agent binary resolves (explicit
+// DISTANCE_AGENT_BIN, else sibling/PATH), else manual mode (runs
+// wait for an explicit agent invocation — loud, never silent).
+// Model script (DISTANCE_AGENT_MODEL_SCRIPT, optional) passes to
+// sidecar agents; empty means the agent default (which refuses
+// live use — fail-closed). The runner dies with the process (same
+// contract as HTTP serving); River retries undecided dispatches.
+func startDispatch(role string, port int, dsn string, pool *pgxpool.Pool) error {
+	selfURL := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	var waker worker.Waker = wake.Manual{}
+	if bin, err := resolveAgentBin(os.Getenv("DISTANCE_AGENT_BIN")); err == nil {
+		script := os.Getenv("DISTANCE_AGENT_MODEL_SCRIPT")
+		sidecar, err := wake.New(wake.Config{
+			Bin: bin, CoreURL: selfURL,
+			BootstrapEnv: "DISTANCE_AGENT_BOOTSTRAP", ModelScript: script,
+			Log: os.Stderr,
+		})
+		if err != nil {
+			return fmt.Errorf("dispatch waker: %w", err)
+		}
+		waker = sidecar
+		fmt.Printf("serve: %s dispatch: sidecar wake via %s\n", role, bin)
+	} else {
+		fmt.Printf("serve: %s dispatch: no agent binary (%v) — manual wake mode\n", role, err)
+	}
+	if _, err := local.ServeDispatch(context.Background(), pool, dsn, waker); err != nil {
+		return fmt.Errorf("dispatch start: %w", err)
+	}
+	return nil
 }
 
 // runUI serves the POC page DB-free (no DSN resolved, none read —
