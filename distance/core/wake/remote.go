@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -101,12 +102,21 @@ func (r *RemoteSprite) Wake(ctx context.Context, tenant, runID string) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+r.bearer)
 	req.Header.Set("Content-Type", "application/json")
+	start := time.Now()
 	resp, err := r.http.Do(req)
 	if err != nil {
+		// Attempt outcome logging (no secrets — ids + outcome +
+		// latency): a silent first-attempt transient plus the
+		// middleware's own-lease snooze once parked a dispatch
+		// for the full 10m lease with zero visibility (WP6).
+		fmt.Fprintf(os.Stderr, "wake: tenant=%s run=%s unreachable=%v latency=%s\n",
+			tenant, runID, err, time.Since(start).Round(time.Millisecond))
 		return fmt.Errorf("wake: sprite unreachable: %w", err)
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	fmt.Fprintf(os.Stderr, "wake: tenant=%s run=%s status=%s latency=%s\n",
+		tenant, runID, resp.Status, time.Since(start).Round(time.Millisecond))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("wake: sprite refused: %s", resp.Status)
 	}

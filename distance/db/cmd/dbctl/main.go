@@ -45,9 +45,13 @@ func hostOf(dsn string) string {
 }
 
 func main() {
-	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "seed" && os.Args[1] != "seed-demo" && os.Args[1] != "probe" && os.Args[1] != "river") {
-		fmt.Fprintln(os.Stderr, "usage: dbctl up|status|seed|seed-demo|probe|river")
+	if len(os.Args) < 2 || len(os.Args) > 3 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "seed" && os.Args[1] != "seed-demo" && os.Args[1] != "probe" && os.Args[1] != "river") || (len(os.Args) == 3 && os.Args[1] != "river") {
+		fmt.Fprintln(os.Stderr, "usage: dbctl up|status|seed|seed-demo|probe|river [kind-substr]")
 		os.Exit(2)
+	}
+	histKind := ""
+	if len(os.Args) == 3 {
+		histKind = os.Args[2]
 	}
 	dsn, err := resolveDSN()
 	if err != nil {
@@ -148,7 +152,8 @@ func main() {
 		hrows, err := pool.Query(ctx, `SELECT id, kind, state, attempt,
 			COALESCE(args->>'key', args->>'run_id', ''), COALESCE(errors[1]->>'error','') FROM river_job
 			WHERE state IN ('completed','discarded','cancelled')
-			ORDER BY id DESC LIMIT 8`)
+			AND ($1 = '' OR kind LIKE '%' || $1 || '%')
+			ORDER BY id DESC LIMIT 8`, histKind)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "dbctl: river:", err)
 			os.Exit(1)
