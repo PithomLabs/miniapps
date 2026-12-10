@@ -118,12 +118,24 @@ code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X POST "$SPRITE_UR
 [ "$code" = "401" ] || { fly_err "post-public probe is $code (want 401)"; exit 2; }
 echo "fly:deploy: post-public probe 401 (listener gates, not the platform)" >&2
 
-# --- 9. Egress: narrow to the Core hostname (read-modify-write) ---
+# --- 9. Egress: narrow to the Core hostname (read-replace-read) ---
+# The agent needs exactly one destination (public Core hostname);
+# the Tasks API is a local socket, supervision/checkpoints are
+# platform-side. Update REPLACES the whole set: read current
+# (logged, redacted), write the narrow set, read back and verify
+# equality. The step-11 smoke then proves Core is still reachable.
 COREHOST="$FLY_APP.fly.dev"
-"$FLYBIN" sprites api --org "$FLY_ORG" "/v1/sprites/$FLY_SPRITE/policy/network" >/dev/null 2>&1 || true
-echo "fly:deploy: egress policy — narrowing to $COREHOST where supported" >&2
-# NOTE: implemented as read-current, merge, replace in WP5 hardening
-# (the exact rule-set shape is verified live against the API then).
+BEFORE="$("$FLYBIN" sprites api --org "$FLY_ORG" "/v1/sprites/$FLY_SPRITE/policy/network" 2>/dev/null | tr -d '\r\n ' || true)"
+echo "fly:deploy: egress before: $BEFORE" >&2
+WANT="$(python3 -c 'import json,sys; print(json.dumps({"rules":[{"domain":sys.argv[1],"action":"allow"}]}))' "$COREHOST")"
+"$FLYBIN" sprites api --org "$FLY_ORG" "/v1/sprites/$FLY_SPRITE/policy/network" \
+  -X POST -H "Content-Type: application/json" -d "$WANT" >/dev/null || { fly_err "egress replace failed"; exit 2; }
+AFTER="$("$FLYBIN" sprites api --org "$FLY_ORG" "/v1/sprites/$FLY_SPRITE/policy/network" 2>/dev/null || true)"
+if ! python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1])==json.loads(sys.argv[2]) else 1)' "$AFTER" "$WANT" 2>/dev/null; then
+  fly_err "egress readback mismatch: $AFTER"
+  exit 2
+fi
+echo "fly:deploy: egress narrowed to $COREHOST (verified)" >&2
 
 # --- 10. Wake URL secret (Machine restarts into remote-wake mode) ---
 printf 'DISTANCE_SPRITE_WAKE_URL=%s\n' "$SPRITE_URL" | "$FLYBIN" secrets import -a "$FLY_APP" >/dev/null || exit 2
