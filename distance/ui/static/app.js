@@ -111,5 +111,9 @@
     runDemo("/demo/a", { title: title }, document.getElementById("res-a"));
   });
 
+  document.querySelector('button[data-op="c"]').addEventListener("click", function () {
+    runDemo("/demo/c", {}, document.getElementById("res-c"));
+  });
+
   connect();
 })();

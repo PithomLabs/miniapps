@@ -77,7 +77,8 @@ func NewHost(ctx context.Context, pool *pgxpool.Pool, dsn, notifyURL string) (*H
 		return nil, err
 	}
 	stores := &minirun.Stores{Idempotency: ks.Idempotency(), Journal: ks.Journal(),
-		Receipts: ks.Receipts(), Audit: ks.Sink(), Authz: grants, Atomic: ks}
+		Receipts: ks.Receipts(), Audit: ks.Sink(), Cursors: ks.Cursors(),
+		TickControls: ks.TickControls(), Authz: grants, Atomic: ks, Lifecycle: ks}
 	driver, err := fx.NewDriver(stores, pool, grants, policy.Default(), retry.Policy{
 		MaxAttempts: 4, InitialBackoff: 10 * time.Millisecond, Multiplier: 2, MaxBackoff: 200 * time.Millisecond,
 	})
@@ -111,13 +112,26 @@ func NewHost(ctx context.Context, pool *pgxpool.Pool, dsn, notifyURL string) (*H
 		ks.Close()
 		return nil, err
 	}
+	if err := execb.BindBatch(async, App, execb.BatchBinding[ImportBatchInput, ImportBatchQuery, SampleRecord]{
+		Ref: ImportRef, Spec: ImportSpec, Source: sampleSource{},
+		QueryOf: ImportQueryOf, Handler: ImportItemHandler,
+	}); err != nil {
+		ks.Close()
+		return nil, err
+	}
 	jworker, err := execb.NewWorker(async, pool)
+	if err != nil {
+		ks.Close()
+		return nil, err
+	}
+	bworker, err := execb.NewBatchWorker(async, pool, stores)
 	if err != nil {
 		ks.Close()
 		return nil, err
 	}
 	workers := riverqueue.NewWorkers()
 	riverqueue.AddWorker(workers, jworker)
+	riverqueue.AddWorker(workers, bworker)
 	// One client serves Start (enqueue pre-Start) and execution
 	// (post-StartWorkers): no second client, no split brain.
 	river, err := riverqueue.NewClient(riverpgxv5.New(pool), &riverqueue.Config{
@@ -140,6 +154,10 @@ func NewHost(ctx context.Context, pool *pgxpool.Pool, dsn, notifyURL string) (*H
 		ks.Close()
 		return nil, err
 	}
+	if err := execa.BindBatch(exec, ImportRef, ImportSpec); err != nil {
+		ks.Close()
+		return nil, err
+	}
 	mux := http.NewServeMux()
 	resolve := func(r *http.Request) (string, string, error) {
 		return seed.DemoTenantID, demoPrincipal, nil
@@ -148,6 +166,8 @@ func NewHost(ctx context.Context, pool *pgxpool.Pool, dsn, notifyURL string) (*H
 		execa.CommandOp[CreateRequest, ServiceRequest]{Ref: CreateRef, Spec: CreateSpec, Handler: CreateHandler}, resolve)
 	ingress.HandleQuery(mux, "/v1/demo/request.get", exec,
 		execa.QueryOp[GetRequest, ServiceRequest]{Ref: GetRef, Spec: GetSpec, Handler: GetHandler}, resolve)
+	ingress.HandleCommand(mux, "/v1/demo/request.import-start", exec,
+		execa.CommandOp[ImportStartInput, ImportStarted]{Ref: ImportStartRef, Spec: ImportStartSpec, Handler: ImportStartHandler}, resolve)
 	return &Host{Exec: exec, Async: async, Mux: mux, ks: ks, river: river, grants: grants}, nil
 }
 
@@ -173,20 +193,24 @@ func (h *Host) StopWorkers(ctx context.Context) error {
 	return h.river.Stop(ctx)
 }
 
-// demoGrants covers the demo principal for the WP3 ops (later WPs
-// extend this list with their own permissions + tests). The Start
-// authz is distinct from invocation authz: starting a Job needs
-// (principal, op:target, "start") on top of the Command's own
-// permission (mom precedent).
+// demoGrants covers the demo principal for the WP3+WP5 ops (later
+// WPs extend this list with their own permissions + tests). Start
+// authz is distinct from invocation authz: starting an async op
+// needs (principal, op:target, "start") on top of the Command's
+// own permission (mom precedent).
 func demoGrants() []authz.Grant {
 	var out []authz.Grant
 	for op, perm := range map[string]string{
-		"request.create": "request.create",
-		"request.get":    "request.read",
+		"request.create":       "request.create",
+		"request.get":          "request.read",
+		"request.import-start": "request.import-start",
 	} {
 		out = append(out, authz.Grant{Subject: demoPrincipal, Object: "op:" + op, Operation: perm})
 	}
-	out = append(out, authz.Grant{Subject: demoPrincipal, Object: "op:request.acknowledge", Operation: "start"})
+	out = append(out,
+		authz.Grant{Subject: demoPrincipal, Object: "op:request.acknowledge", Operation: "start"},
+		authz.Grant{Subject: demoPrincipal, Object: "op:request.import-samples", Operation: "start"},
+	)
 	return out
 }
 

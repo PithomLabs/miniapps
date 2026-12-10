@@ -166,6 +166,17 @@ func (c *Client) DemoGet(ctx context.Context, id string) (DemoRequest, error) {
 	return out, err
 }
 
+// DemoImportStart starts one import batch run (Class C starter).
+func (c *Client) DemoImportStart(ctx context.Context, tag string) (string, error) {
+	var out struct {
+		Key string `json:"key"`
+	}
+	err := c.post(ctx, "/v1/demo/request.import-start", map[string]any{
+		"run_tag": tag,
+	}, &out)
+	return out.Key, err
+}
+
 // OpenEvents opens the Core SSE stream for one conversation,
 // forwarding the browser's resume cursor (may be empty).
 func (c *Client) OpenEvents(ctx context.Context, convID, lastID string) (*http.Response, error) {

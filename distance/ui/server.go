@@ -68,6 +68,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /events", s.handleEventsRelay)
 	mux.HandleFunc("POST /send", s.handleSend)
 	mux.HandleFunc("POST /demo/a", s.handleDemoA)
+	mux.HandleFunc("POST /demo/c", s.handleDemoC)
 	mux.HandleFunc("GET /{$}", s.handlePage)
 	return mux
 }
@@ -234,6 +235,66 @@ func (s *Server) handleDemoA(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"request": read})
+}
+
+// demoCFixtureIDs are the three stable import record IDs (the UI
+// polls readback per id — the count comes from Core truth, never
+// from the batch's own claim).
+var demoCFixtureIDs = []string{"rec-001", "rec-002", "rec-003"}
+
+// handleDemoC runs the Class C demo action: start one import run
+// (server-minted tag — fresh run per click, convergent rows),
+// then poll readback of the three fixture ids until all land
+// (bounded; a stuck import 502s instead of returning partial
+// counts as success).
+func (s *Server) handleDemoC(w http.ResponseWriter, r *http.Request) {
+	if !s.requireSession(r) {
+		http.Error(w, "session required", http.StatusUnauthorized)
+		return
+	}
+	if err := checkCSRF(r); err != nil {
+		http.Error(w, "csrf", http.StatusForbidden)
+		return
+	}
+	tag, err := mintID("tag_")
+	if err != nil {
+		http.Error(w, "unavailable", http.StatusInternalServerError)
+		return
+	}
+	ctx := r.Context()
+	key, err := s.core.DemoImportStart(ctx, tag)
+	if err != nil {
+		http.Error(w, "core unavailable", http.StatusBadGateway)
+		return
+	}
+	deadline := time.Now().Add(45 * time.Second)
+	ids := map[string]bool{}
+	for len(ids) < len(demoCFixtureIDs) {
+		for _, id := range demoCFixtureIDs {
+			if ids[id] {
+				continue
+			}
+			if got, gerr := s.core.DemoGet(ctx, id); gerr == nil && got.ID == id {
+				ids[id] = true
+			}
+		}
+		if len(ids) == len(demoCFixtureIDs) {
+			break
+		}
+		if time.Now().After(deadline) {
+			http.Error(w, "import stuck", http.StatusBadGateway)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"key": key, "imported": len(ids), "ids": demoCFixtureIDs,
+	})
 }
 
 // handleEventsRelay statelessly forwards Core's SSE stream to the

@@ -29,6 +29,7 @@ type stubCore struct {
 
 	demoCreates []map[string]any
 	demoGets    []map[string]any
+	demoStarts  []map[string]any
 	demoFail    bool
 }
 
@@ -81,6 +82,17 @@ func (s *stubCore) handler() http.Handler {
 		s.demoGets = append(s.demoGets, m)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id": m["request_id"], "title": "stub-title", "status": "new"})
+	})
+	mux.HandleFunc("POST /v1/demo/request.import-start", func(w http.ResponseWriter, r *http.Request) {
+		s.checkAuth(w, r)
+		if s.demoFail {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		s.demoStarts = append(s.demoStarts, m)
+		_ = json.NewEncoder(w).Encode(map[string]any{"key": "v1:stub-batch"})
 	})
 	mux.HandleFunc("GET /v1/ui/conversations/{id}/events", func(w http.ResponseWriter, r *http.Request) {
 		s.checkAuth(w, r)
@@ -472,6 +484,72 @@ func TestUIDemoA(t *testing.T) {
 	// Core failure → 502 (never a false success).
 	stub.demoFail = true
 	if code, _ := call(did, csrf.Value, `{"title":"x"}`); code != 502 {
+		t.Fatalf("core down: %d (want 502)", code)
+	}
+}
+
+// TestUIDemoC proves the Class C relay: session + CSRF enforced,
+// Core import-start fires once with a server-minted tag, all three
+// fixture ids read back, and the count comes from readback truth.
+func TestUIDemoC(t *testing.T) {
+	stub := &stubCore{pingOK: true}
+	_, front := testUI(t, stub)
+	did, csrf := visit(t, front.URL)
+
+	call := func(d *http.Cookie, tok string) (int, map[string]any) {
+		req, _ := http.NewRequest("POST", front.URL+"/demo/c", strings.NewReader(`{}`))
+		if d != nil {
+			req.AddCookie(d)
+		}
+		if tok != "" {
+			req.AddCookie(&http.Cookie{Name: "csrf", Value: csrf.Value})
+			req.Header.Set("X-CSRF-Token", tok)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	if code, _ := call(nil, ""); code != 401 {
+		t.Fatalf("no session: %d (want 401)", code)
+	}
+	if code, _ := call(did, "wrong"); code != 403 {
+		t.Fatalf("bad csrf: %d (want 403)", code)
+	}
+	code, out := call(did, csrf.Value)
+	if code != 200 {
+		t.Fatalf("demo/c: %d %+v", code, out)
+	}
+	if out["imported"] != float64(3) || out["key"] != "v1:stub-batch" {
+		t.Fatalf("result: %+v", out)
+	}
+	if len(stub.demoStarts) != 1 {
+		t.Fatalf("starts: %d (want 1)", len(stub.demoStarts))
+	}
+	tag, _ := stub.demoStarts[0]["run_tag"].(string)
+	if tag == "" || !strings.HasPrefix(tag, "tag_") {
+		t.Fatalf("tag: %q (want server-minted tag_*)", tag)
+	}
+	var gotIDs []string
+	for _, g := range stub.demoGets {
+		id, _ := g["request_id"].(string)
+		gotIDs = append(gotIDs, id)
+	}
+	for _, want := range []string{"rec-001", "rec-002", "rec-003"} {
+		found := false
+		for _, id := range gotIDs {
+			found = found || id == want
+		}
+		if !found {
+			t.Fatalf("readbacks %q missing %s", gotIDs, want)
+		}
+	}
+	stub.demoFail = true
+	if code, _ := call(did, csrf.Value); code != 502 {
 		t.Fatalf("core down: %d (want 502)", code)
 	}
 }
