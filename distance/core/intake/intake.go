@@ -64,6 +64,13 @@ var dispatchStates = map[string]bool{
 	store.ConvNew: true, store.ConvActiveAgent: true,
 }
 
+// IsOpenState reports whether a conversation state takes follow-up
+// routing (single source for intake routing and the UI's current-
+// conversation read — never duplicate this set).
+func IsOpenState(state string) bool {
+	return openStates[state]
+}
+
 // Accept durably receives one inbound event. Exactly-once effect:
 // same (channel, event) twice converges to the original conversation
 // with IsNew=false and zero new rows.

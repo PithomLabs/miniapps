@@ -1,0 +1,16 @@
+=== cmd: lifetime regression TestMountDemoWorkersOutliveBootCtx (final WP7 tree)
+=== base: d54ebfb distance/ref-miniapp-poc (uncommitted WP7)
+=== date: 2026-12-10T01:38:17Z
+
+=== RUN   TestMountDemoWorkersOutliveBootCtx
+    demo_mount_test.go:71: ack executed post-cancel (stub POST for req_TestMountDemoWorkersOutliveBootCtx_1)
+--- PASS: TestMountDemoWorkersOutliveBootCtx (1.04s)
+PASS
+time=2026-12-10T09:38:23.235+08:00 level=ERROR msg="maintenance.JobCleaner: Error cleaning jobs" error="error cleaning jobs: underlying driver pool is closed"
+time=2026-12-10T09:38:23.547+08:00 level=ERROR msg="producer: Error fetching jobs" err="underlying driver pool is closed" queue=resumes
+time=2026-12-10T09:38:23.563+08:00 level=ERROR msg="producer: Error fetching jobs" err="underlying driver pool is closed" queue=default
+time=2026-12-10T09:38:23.607+08:00 level=ERROR msg="producer: Error fetching jobs" err="underlying driver pool is closed" queue=sweeps
+time=2026-12-10T09:38:23.612+08:00 level=ERROR msg="producer: Error fetching jobs" err="underlying driver pool is closed" queue=flows
+ok  	github.com/PithomLabs/miniapps/distance/local	2.066s
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/notify-stub	[no test files]
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]

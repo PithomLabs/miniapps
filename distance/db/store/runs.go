@@ -149,6 +149,64 @@ func (s *Store) GetAgentRun(ctx context.Context, tenantID, id string) (*AgentRun
 	return r, nil
 }
 
+// ListAgentRunsByConversation reads one conversation's runs,
+// oldest-update first (cursor-compatible with (updated_at, id)
+// for the UI event projection). Cross-tenant rows never match.
+func (s *Store) ListAgentRunsByConversation(ctx context.Context, tenantID, conversationID string) ([]AgentRun, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, tenant_id, conversation_id,
+		generation_at_start, status, budget_snapshot, usage, stop_reason,
+		lease_until, deadline, policy_digest, knowledge_digest,
+		created_at, updated_at FROM agent_runs
+		WHERE conversation_id = $1 AND tenant_id = $2 ORDER BY updated_at, id`,
+		conversationID, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AgentRun
+	for rows.Next() {
+		var r AgentRun
+		if err := rows.Scan(&r.ID, &r.TenantID, &r.ConversationID, &r.GenerationAtStart,
+			&r.Status, &r.BudgetSnapshot, &r.Usage, &r.StopReason,
+			&r.LeaseUntil, &r.Deadline, &r.PolicyDigest, &r.KnowledgeDigest,
+			&r.CreatedAt, &r.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ListAgentRunsAfter reads runs newer than (afterUpdated, afterID)
+// in (updated_at, id) order for the UI event projection (same
+// resume-cursor contract as messages). Cross-tenant rows never match.
+func (s *Store) ListAgentRunsAfter(ctx context.Context, tenantID, conversationID string, afterUpdated time.Time, afterID string, limit int) ([]AgentRun, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, tenant_id, conversation_id,
+		generation_at_start, status, budget_snapshot, usage, stop_reason,
+		lease_until, deadline, policy_digest, knowledge_digest,
+		created_at, updated_at FROM agent_runs
+		WHERE conversation_id = $1 AND tenant_id = $2
+		AND (updated_at, id) > ($3, $4)
+		ORDER BY updated_at, id LIMIT $5`,
+		conversationID, tenantID, afterUpdated, afterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AgentRun
+	for rows.Next() {
+		var r AgentRun
+		if err := rows.Scan(&r.ID, &r.TenantID, &r.ConversationID, &r.GenerationAtStart,
+			&r.Status, &r.BudgetSnapshot, &r.Usage, &r.StopReason,
+			&r.LeaseUntil, &r.Deadline, &r.PolicyDigest, &r.KnowledgeDigest,
+			&r.CreatedAt, &r.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // CreateRunAttempt records attempt n of a same-tenant run.
 func (s *Store) CreateRunAttempt(ctx context.Context, tenantID, id, runID string, n int) (*RunAttempt, error) {
 	a := &RunAttempt{ID: id, TenantID: tenantID, RunID: runID, N: n}

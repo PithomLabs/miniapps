@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference Miniapp</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2em auto; padding: 0 1em; color: #222; }
+h1 { font-size: 1.4em; }
+h2 { font-size: 1.1em; border-bottom: 1px solid #ddd; padding-bottom: .3em; }
+#messages { list-style: none; padding: 0; }
+#messages li { padding: .5em .7em; margin: .4em 0; border-radius: 6px; white-space: pre-wrap; word-break: break-word; }
+#messages li.in { background: #eef4ff; }
+#messages li.out { background: #f4f4f4; }
+#messages .who { font-weight: bold; font-size: .85em; }
+#messages .pend { font-size: .8em; color: #888; }
+#runs { font-size: .85em; color: #555; }
+#status { font-size: .85em; color: #888; }
+form { display: flex; gap: .5em; margin-top: 1em; }
+input[type=text] { flex: 1; padding: .5em; }
+button { padding: .5em 1em; }
+.examples { display: grid; grid-template-columns: 1fr 1fr; gap: .7em; }
+.example { border: 1px solid #ddd; border-radius: 6px; padding: .7em; }
+.example h3 { margin: 0 0 .3em 0; font-size: .95em; }
+.example p { margin: .2em 0 .5em 0; font-size: .85em; color: #555; }
+.example .result { font-size: .85em; min-height: 1.2em; }
+button:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+<h1>Reference Miniapp</h1>
+
+<h2>Agent conversation</h2>
+<div id="status">connecting…</div>
+<ul id="messages">
+{{- range .Messages}}
+  <li class="{{.Direction}}" data-id="{{.ID}}"><span class="who">{{if eq .Direction "in"}}You{{else}}Agent{{end}}</span>{{if .ProposalRef}} <span class="pend">(pending proposal)</span>{{end}}<br>{{.Body}}</li>
+{{- end}}
+</ul>
+<div id="runs">
+{{- range .Runs}}
+  <div data-run="{{.ID}}">run {{.ID}}: {{.Status}}{{if .Reason}} ({{.Reason}}){{end}}</div>
+{{- end}}
+</div>
+<form id="send">
+  <input type="text" id="body" placeholder="Type a message…" autocomplete="off" maxlength="8000">
+  <button type="submit">Send</button>
+</form>
+
+<h2>API v3 demonstrations</h2>
+<div class="examples">
+  <div class="example"><h3>A · Query / Command</h3><p>Create and retrieve request</p><input type="text" id="title-a" placeholder="Request title" maxlength="200" style="width:100%;box-sizing:border-box;margin-bottom:.4em"><button data-op="a">Run</button><div class="result" id="res-a"></div></div>
+  <div class="example"><h3>B · Job</h3><p>Asynchronous acknowledgement</p><div class="result">automatic — fires on every create (no button by design)</div></div>
+  <div class="example"><h3>C · Batch</h3><p>Import three sample records</p><button data-op="c">Run</button><div class="result" id="res-c"></div></div>
+  <div class="example"><h3>D · Flow</h3><p>Wait for human approval</p><button data-op="d-start">Start approval</button> <button data-op="d-approve" disabled>Approve</button> <button data-op="d-reject" disabled>Reject</button><div class="result" id="res-d"></div></div>
+</div>
+
+<script>
+window.DEMO = { conv: {{.ConvID}}, cursor: {{.LastCursor}} };
+</script>
+<script src="/static/app.js"></script>
+</body>
+</html>

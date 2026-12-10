@@ -1,0 +1,37 @@
+=== cmd: WP6 Class D battery (demo + ui + full local drills + guards)
+=== via: go test ./distance/ui/ + test-db.sh legs (disposable Docker PG18, -race, reaped after)
+=== base: 4bbcccd distance/ref-miniapp-poc (uncommitted WP6)
+=== date: 2026-12-10T01:14:31Z
+--- demo (-v):
+--- PASS: TestDemoBatchImports (0.92s)
+--- PASS: TestDemoBatchReentry (3.19s)
+--- PASS: TestDemoBatchFreshTag (3.20s)
+--- PASS: TestDemoCreateGet (0.15s)
+--- PASS: TestDemoContinuationAtomic (0.14s)
+--- PASS: TestDemoTenantIsolation (0.13s)
+--- PASS: TestDemoAckExecutes (3.39s)
+--- PASS: TestDemoAckDuplicateConverges (3.61s)
+--- PASS: TestDemoAckDoubleStart (0.14s)
+--- PASS: TestDemoValidation (0.14s)
+--- PASS: TestDemoApprovalApprove (12.92s)
+--- PASS: TestDemoApprovalReject (12.89s)
+--- PASS: TestDemoApprovalDuplicateConverges (15.91s)
+--- PASS: TestDemoApprovalInvalidRefuses (12.91s)
+ok  	github.com/PithomLabs/miniapps/distance/core/demo	70.667s
+--- ui:
+ok  	github.com/PithomLabs/miniapps/distance/ui	2.108s
+--- local (-v):
+--- PASS: TestLifecycleAgentRoleE2E (1.89s)
+--- PASS: TestLifecycleDemoClassA (4.71s)
+--- PASS: TestServeRefusesStaleV3Schema (0.83s)
+--- PASS: TestLifecycleDemoBatch (1.46s)
+--- PASS: TestLifecycleDemoFlow (26.19s)
+--- PASS: TestDispatchRunner (0.37s)
+--- PASS: TestLifecycleKillRestart (1.04s)
+--- PASS: TestLifecycleSupervisorStopsClean (0.97s)
+--- PASS: TestLifecycleUIConversation (2.12s)
+ok  	github.com/PithomLabs/miniapps/distance/local	40.604s
+--- guards:
+role-guard: PASS
+dsn-guard: PASS
+=== exit: 0

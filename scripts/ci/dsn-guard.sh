@@ -23,11 +23,16 @@
 # - distance/local/server.go: one pool per role server, ping-verified,
 #   closed on failure paths + serve-main defer; /healthz+/readyz
 #   return static strings only; DSN from env else 0600 .dev/dsn.
+# POC addition (D-REF-03, audited with the v3 schema step):
+# - distance/db/cmd/dbctl/main.go: one short-lived pool for the v3
+#   migrate step, defer-closed; caller-provided DSN only (env else
+#   0600 .dev/dsn, prints host only); statically wrapped errors; no
+#   DSN bytes in logs (grep-verified).
 set -uo pipefail
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 ROOT="$(CDPATH= cd -- "$HERE/../.." && pwd)"
 
-AUDITED="mom_n_pop/estimator/persist/store.go mom-n-pop/host/main.go distance/db/db.go distance/db/seed/seed.go distance/local/server.go"
+AUDITED="mom_n_pop/estimator/persist/store.go mom-n-pop/host/main.go distance/db/db.go distance/db/seed/seed.go distance/local/server.go distance/db/cmd/dbctl/main.go"
 
 found="$(cd "$ROOT" && grep -rln 'pgxpool\.New' --include='*.go' . 2>/dev/null \
   | grep -v '^\./\.git/' | grep -v '/third_party/' | grep -v '_test\.go$' \

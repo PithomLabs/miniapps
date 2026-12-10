@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/PithomLabs/miniapps/distance/core/demo"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -16,15 +17,15 @@ const (
 	RoleAgent = "agent"
 )
 
-// ValidRole reports whether name is a servable role. The agent
-// role is NOT servable: it is a one-shot process launched via
-// serve --role agent (R3) — no port, no DSN, no local.Server.
+// ValidRole reports whether name is servable by local.Server
+// (Core only — the agent role is a one-shot process, the UI role
+// is served DB-free by distance/ui; both via serve, R3/WP1).
 func ValidRole(name string) bool {
-	return name == RoleUI || name == RoleCore
+	return name == RoleCore
 }
 
 // Server is one role slice: liveness plus DB-backed readiness
-// (plus the mounted agent API on Core).
+// (plus the mounted Core APIs).
 type Server struct {
 	Role string
 	Pool *pgxpool.Pool
@@ -32,8 +33,17 @@ type Server struct {
 	srv  *http.Server
 
 	// agentAPI is the mounted Role 2b agent service (Core only,
-	// via MountAgentAPI; nil leaves the /v1/ subtree unmounted).
+	// via MountAgentAPI; nil leaves its routes unmounted).
 	agentAPI http.Handler
+	// uiAPI is the mounted Role 2b UI service (Core only, via
+	// MountUIAPI; nil leaves its routes unmounted).
+	uiAPI http.Handler
+	// demoAPI is the mounted v3 demo ingress (Core only, via
+	// MountDemo, service-bearer gated; nil leaves it unmounted).
+	demoAPI http.Handler
+	// demoHost owns the mounted demo runtime (workers + stores;
+	// process-lifetime: serve never stops it before exit).
+	demoHost *demo.Host
 }
 
 // New builds a role server. dsn is required (explicit); want is the
@@ -41,6 +51,9 @@ type Server struct {
 func New(role, dsn string, want uint) (*Server, error) {
 	if role == RoleAgent {
 		return nil, fmt.Errorf("local: role %q is not servable (launch the agent binary via serve --role agent)", role)
+	}
+	if role == RoleUI {
+		return nil, fmt.Errorf("local: role %q is not servable (serve the DB-free UI via serve --role ui)", role)
 	}
 	if !ValidRole(role) {
 		return nil, fmt.Errorf("local: unknown role %q", role)
@@ -62,11 +75,20 @@ func New(role, dsn string, want uint) (*Server, error) {
 }
 
 // Handler wires /healthz (alive) and /readyz (alive + DB current),
-// plus the mounted agent API subtree (Core only, when mounted).
+// plus the mounted Core API subtrees (Core only, when mounted).
+// All mounts see full request paths; Go's longest-match routes
+// /v1/ui/* and /v1/demo/* to their services and the rest of /v1/*
+// to the agent service (each inner mux matches full-path patterns).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	if s.agentAPI != nil {
 		mux.Handle("/v1/", s.agentAPI)
+	}
+	if s.uiAPI != nil {
+		mux.Handle("/v1/ui/", s.uiAPI)
+	}
+	if s.demoAPI != nil {
+		mux.Handle("/v1/demo/", s.demoAPI)
 	}
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)

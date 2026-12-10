@@ -1,0 +1,28 @@
+=== cmd: task demo:test (22-check scripted local proof)
+=== base: d54ebfb distance/ref-miniapp-poc (uncommitted WP7)
+=== date: 2026-12-10T01:37:21Z
+
+task: [demo:test] ./scripts/demo/demo.sh test
+PASS page-200
+PASS page-has-Referenc
+PASS page-has-Agent co
+PASS page-has-A · Quer
+PASS page-has-B · Job
+PASS page-has-C · Batc
+PASS page-has-D · Flow
+PASS examples-enabled
+PASS send-csrf-403
+PASS send-session-401
+PASS core-gate-401t.create
+PASS core-gate-401messages
+PASS send-200
+PASS send-accepted
+PASS agent-reply
+PASS demo-a
+PASS demo-b-effect
+PASS demo-c
+PASS d-start-approve
+PASS d-approve
+PASS d-start-reject
+PASS d-reject
+demo:test ALL GREEN

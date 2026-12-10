@@ -1,0 +1,26 @@
+=== cmd: WP4 Class B battery (demo execution + full local drills + guards)
+=== via: test-db.sh legs (disposable Docker PG18, -race, reaped after)
+=== base: 994b7c9 distance/ref-miniapp-poc (uncommitted WP4)
+=== date: 2026-12-10T00:20:09Z
+--- demo (-v):
+--- PASS: TestDemoCreateGet (0.67s)
+--- PASS: TestDemoContinuationAtomic (0.14s)
+--- PASS: TestDemoTenantIsolation (0.13s)
+--- PASS: TestDemoAckExecutes (3.36s)
+--- PASS: TestDemoAckDuplicateConverges (3.59s)
+--- PASS: TestDemoAckDoubleStart (0.14s)
+--- PASS: TestDemoValidation (0.13s)
+ok  	github.com/PithomLabs/miniapps/distance/core/demo	9.181s
+--- local (-v):
+--- PASS: TestLifecycleAgentRoleE2E (1.89s)
+--- PASS: TestLifecycleDemoClassA (4.69s)
+--- PASS: TestServeRefusesStaleV3Schema (0.83s)
+--- PASS: TestDispatchRunner (0.36s)
+--- PASS: TestLifecycleKillRestart (1.02s)
+--- PASS: TestLifecycleSupervisorStopsClean (0.98s)
+--- PASS: TestLifecycleUIConversation (2.11s)
+ok  	github.com/PithomLabs/miniapps/distance/local	12.892s
+--- guards:
+role-guard: PASS
+dsn-guard: PASS
+=== exit: 0

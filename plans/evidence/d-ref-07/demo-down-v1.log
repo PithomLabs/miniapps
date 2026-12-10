@@ -1,0 +1,22 @@
+=== cmd: task demo:down + container/process inventory
+=== base: d54ebfb distance/ref-miniapp-poc (uncommitted WP7)
+=== date: 2026-12-10T01:37:55Z
+
+--- pre-down demo containers:
+miniapps-demo-pg18-412805-216707897636
+--- pre-down demo procs:
+413404 /home/chaschel/Documents/go/worktrees/miniapps-ref-poc/.demo/bin/notify-stub --port 18099
+413405 /home/chaschel/Documents/go/worktrees/miniapps-ref-poc/.demo/bin/serve --role core --port 8182
+413406 /home/chaschel/Documents/go/worktrees/miniapps-ref-poc/.demo/bin/serve --role ui --port 8181
+
+task: [demo:down] ./scripts/demo/demo.sh down
+demo: stopped notify (413404)
+demo: stopped core (413405)
+demo: stopped ui (413406)
+demo: down miniapps-demo-pg18-412805-216707897636
+demo: state cleared
+
+--- post-down demo containers:
+(none)
+--- post-down demo procs:
+(none)

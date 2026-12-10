@@ -3,7 +3,8 @@
 # Fails closed on: Go implementation outside ruled locations; contract
 # impurity (v1 must import stdlib only); fakes imported outside tests +
 # dev tooling; Role 2a code outside distance/agent/; database-capable
-# imports in agent production code (P5: agent holds no DB handles).
+# imports in agent production code (P5: agent holds no DB handles);
+# database/Core imports in UI production code (WP1: UI is HTTP-only).
 # Style follows dsn-guard.sh/spec-guard.sh (same CI guard job).
 set -uo pipefail
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -66,6 +67,19 @@ while IFS= read -r f; do
   done < <(grep -hEo '^[[:space:]]*(import[[:space:]]+)?([A-Za-z0-9_.]+[[:space:]]+)?"[^"]+"' "$ROOT/$f" 2>/dev/null \
     | grep -E 'jackc/pgx|database/sql|miniapp-studio|distance/db|distance/core/|distance/local' | sort -u)
 done < <(cd "$ROOT" && [ -d distance/agent ] && find distance/agent -name '*.go' -not -name '*_test.go' 2>/dev/null | sed 's|^\./||'; true)
+
+# 6. UI production code is database- and Core-free (WP1): the UI is
+# HTTP + stdlib only — no pgx/database-sql, no distance/db, no
+# distance/core or distance/agent privates, no local wiring, no
+# Studio modules, no fakes (the browser surface relays to Core;
+# anything else is a bypass). Applies to non-test .go under
+# distance/ui/; tests stay exempt.
+while IFS= read -r f; do
+  while IFS= read -r imp; do
+    echo "role-guard: forbidden UI import in $f: $imp"; fail=1
+  done < <(grep -hEo '^[[:space:]]*(import[[:space:]]+)?([A-Za-z0-9_.]+[[:space:]]+)?"[^"]+"' "$ROOT/$f" 2>/dev/null \
+    | grep -E 'jackc/pgx|database/sql|miniapp-studio|distance/db|distance/core|distance/agent|distance/local|distance/fakes' | sort -u)
+done < <(cd "$ROOT" && [ -d distance/ui ] && find distance/ui -name '*.go' -not -name '*_test.go' 2>/dev/null | sed 's|^\./||'; true)
 
 [ "$fail" -eq 0 ] && echo "role-guard: PASS" || echo "role-guard: FAIL"
 exit "$fail"

@@ -1,15 +1,20 @@
-// Command serve runs Distance slices (D-P2-07, R3):
+// Command serve runs Distance slices (D-P2-07, R3, WP1):
 //
 //	serve --role ui|core --port PORT   one server role (foreground)
 //	serve --role agent [agent flags] [-- extra agent flags...]
 //	                                     one agent invocation (foreground)
 //	serve --all                           supervise the ui + core servers
 //
-// Servers (ui/core) resolve their DSN as DISTANCE_DATABASE_URL
-// (explicit wins) else ./.dev/dsn and bind loopback only; bind
-// conflicts fail loudly (no silent port-picking). The Core server
-// mounts the Role 2b agent API (drain credential from
-// DISTANCE_AGENT_BOOTSTRAP, required on core). The agent role is
+// The Core server resolves its DSN as DISTANCE_DATABASE_URL
+// (explicit wins) else ./.dev/dsn and binds loopback only; bind
+// conflicts fail loudly (no silent port-picking). Core mounts the
+// Role 2b agent API (drain credential from DISTANCE_AGENT_BOOTSTRAP)
+// and the narrow UI API (service credential from
+// DISTANCE_UI_SERVICE_TOKEN, both required on core). The UI role is
+// NOT database-backed: it serves the POC page DB-free and relays to
+// Core over HTTP (Core URL from DISTANCE_CORE_URL, default loopback
+// core port; service credential + session secret from
+// DISTANCE_UI_SERVICE_TOKEN / DISTANCE_UI_SESSION_SECRET). The agent role is
 // NOT a server: it launches the DB-free agent binary once (drain
 // one run, loop it, report, exit) and returns the agent's exit
 // code. --all supervises the two long-lived servers only:
@@ -35,8 +40,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/PithomLabs/miniapps/distance/core/wake"
+	"github.com/PithomLabs/miniapps/distance/core/worker"
 	distancedb "github.com/PithomLabs/miniapps/distance/db"
+	"github.com/PithomLabs/miniapps/distance/db/seed"
 	"github.com/PithomLabs/miniapps/distance/local"
+	"github.com/PithomLabs/miniapps/distance/ui"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func resolveDSN() (string, error) {
@@ -85,6 +95,9 @@ func usage() {
 }
 
 func runServer(role string, port int) int {
+	if role == local.RoleUI {
+		return runUI(port)
+	}
 	dsn, err := resolveDSN()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "serve:", err)
@@ -111,7 +124,98 @@ func runServer(role string, port int) int {
 			fmt.Fprintln(os.Stderr, "serve: mount agent API:", err)
 			return 1
 		}
+		svc := os.Getenv("DISTANCE_UI_SERVICE_TOKEN")
+		if svc == "" {
+			fmt.Fprintln(os.Stderr, "serve: core role requires DISTANCE_UI_SERVICE_TOKEN")
+			return 1
+		}
+		if err := srv.MountUIAPI([]byte(svc), seed.DemoTenantID, seed.DemoProjectID, seed.DemoContactID); err != nil {
+			fmt.Fprintln(os.Stderr, "serve: mount UI API:", err)
+			return 1
+		}
+		demoCtx, demoCancel := context.WithTimeout(context.Background(), local.DemoBootTimeout)
+		defer demoCancel()
+		if err := local.RequireDemoSchema(demoCtx, srv.Pool); err != nil {
+			fmt.Fprintln(os.Stderr, "serve:", err)
+			return 1
+		}
+		notifyURL := os.Getenv("DISTANCE_DEMO_NOTIFY_URL")
+		if notifyURL == "" {
+			notifyURL = "http://" + net.JoinHostPort("127.0.0.1", envOr("DISTANCE_NOTIFY_PORT", "18099"))
+		}
+		if err := srv.MountDemo(demoCtx, []byte(svc), dsn, notifyURL); err != nil {
+			fmt.Fprintln(os.Stderr, "serve: mount demo API:", err)
+			return 1
+		}
+		if err := startDispatch(role, port, dsn, srv.Pool); err != nil {
+			fmt.Fprintln(os.Stderr, "serve:", err)
+			return 1
+		}
 	}
+	return listenServe(role, port, srv.Handler())
+}
+
+// startDispatch starts the dispatch-only worker on Core: pending
+// runs mark running through the D-P4-06 budgets gate, then wake.
+// The waker is the sidecar when an agent binary resolves (explicit
+// DISTANCE_AGENT_BIN, else sibling/PATH), else manual mode (runs
+// wait for an explicit agent invocation — loud, never silent).
+// Model script (DISTANCE_AGENT_MODEL_SCRIPT, optional) passes to
+// sidecar agents; empty means the agent default (which refuses
+// live use — fail-closed). The runner dies with the process (same
+// contract as HTTP serving); River retries undecided dispatches.
+func startDispatch(role string, port int, dsn string, pool *pgxpool.Pool) error {
+	selfURL := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	var waker worker.Waker = wake.Manual{}
+	if bin, err := resolveAgentBin(os.Getenv("DISTANCE_AGENT_BIN")); err == nil {
+		script := os.Getenv("DISTANCE_AGENT_MODEL_SCRIPT")
+		sidecar, err := wake.New(wake.Config{
+			Bin: bin, CoreURL: selfURL,
+			BootstrapEnv: "DISTANCE_AGENT_BOOTSTRAP", ModelScript: script,
+			Log: os.Stderr,
+		})
+		if err != nil {
+			return fmt.Errorf("dispatch waker: %w", err)
+		}
+		waker = sidecar
+		fmt.Printf("serve: %s dispatch: sidecar wake via %s\n", role, bin)
+	} else {
+		fmt.Printf("serve: %s dispatch: no agent binary (%v) — manual wake mode\n", role, err)
+	}
+	if _, err := local.ServeDispatch(context.Background(), pool, dsn, waker); err != nil {
+		return fmt.Errorf("dispatch start: %w", err)
+	}
+	return nil
+}
+
+// runUI serves the POC page DB-free (no DSN resolved, none read —
+// the UI process relays everything to Core over HTTP).
+func runUI(port int) int {
+	coreURL := os.Getenv("DISTANCE_CORE_URL")
+	if coreURL == "" {
+		coreURL = "http://" + net.JoinHostPort("127.0.0.1", envOr("DISTANCE_CORE_PORT", "8082"))
+	}
+	svc := os.Getenv("DISTANCE_UI_SERVICE_TOKEN")
+	if svc == "" {
+		fmt.Fprintln(os.Stderr, "serve: ui role requires DISTANCE_UI_SERVICE_TOKEN")
+		return 1
+	}
+	secret := os.Getenv("DISTANCE_UI_SESSION_SECRET")
+	if secret == "" {
+		fmt.Fprintln(os.Stderr, "serve: ui role requires DISTANCE_UI_SESSION_SECRET")
+		return 1
+	}
+	srv, err := ui.New(ui.Config{
+		CoreBase: coreURL, ServiceToken: svc, SessionSecret: []byte(secret),
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "serve: ui:", err)
+		return 1
+	}
+	return listenServe(local.RoleUI, port, srv.Routes())
+}
+
+func listenServe(role string, port int, h http.Handler) int {
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -119,7 +223,7 @@ func runServer(role string, port int) int {
 		return 1
 	}
 	fmt.Printf("serve: %s on %s\n", role, addr)
-	httpSrv := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	httpSrv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second}
 	if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 		fmt.Fprintln(os.Stderr, "serve:", err)
 		return 1

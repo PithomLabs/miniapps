@@ -1,0 +1,25 @@
+[
+  {
+    "text": "",
+    "calls": [
+      {
+        "name": "respond",
+        "input": {
+          "channel": "web",
+          "body": "Hello from the scripted demo agent (no live model). I received your message through Core intake. Try the API v3 examples below: create a request, import samples, or run an approval.",
+          "idempotency_key": "demo-script-r1"
+        }
+      }
+    ],
+    "tokens_in": 10,
+    "tokens_out": 40,
+    "stop": "tool_use"
+  },
+  {
+    "text": "Demo reply recorded.",
+    "calls": [],
+    "tokens_in": 5,
+    "tokens_out": 5,
+    "stop": "complete"
+  }
+]

@@ -1,0 +1,65 @@
+=== cmd: fresh detached worktree at a4a9b72 (0 uncommitted files) → task test:build + task test:unit
+=== base: a4a9b72 distance/ref-miniapp-poc (committed WP7)
+=== date: 2026-12-10T01:48:53Z
+=== worktree: /home/chaschel/Documents/go/worktrees/miniapps-ref-verify (detached, removed after)
+
+task: [test:build] ./scripts/ci/test-all.sh build
+test-all(build): PASS
+task: [test:unit] ./scripts/ci/test-all.sh unit
+ok  	github.com/PithomLabs/miniapps/distance/agent/client	1.454s
+ok  	github.com/PithomLabs/miniapps/distance/agent/cmd/agent	3.272s
+ok  	github.com/PithomLabs/miniapps/distance/agent/eval	1.503s
+?   	github.com/PithomLabs/miniapps/distance/agent/internal/simcore	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/agent/knowledge	1.028s
+ok  	github.com/PithomLabs/miniapps/distance/agent/model	1.089s
+ok  	github.com/PithomLabs/miniapps/distance/agent/tools	1.069s
+ok  	github.com/PithomLabs/miniapps/distance/agent/turn	1.442s
+ok  	github.com/PithomLabs/miniapps/distance/core/adapters	1.033s
+ok  	github.com/PithomLabs/miniapps/distance/core/agentapi	1.034s
+?   	github.com/PithomLabs/miniapps/distance/core/auth	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/core/authorize	1.031s
+ok  	github.com/PithomLabs/miniapps/distance/core/budgets	1.025s
+ok  	github.com/PithomLabs/miniapps/distance/core/callbacks	1.022s
+ok  	github.com/PithomLabs/miniapps/distance/core/demo	1.021s
+ok  	github.com/PithomLabs/miniapps/distance/core/digests	1.019s
+ok  	github.com/PithomLabs/miniapps/distance/core/intake	1.018s
+ok  	github.com/PithomLabs/miniapps/distance/core/jobs	1.016s
+?   	github.com/PithomLabs/miniapps/distance/core/migrations	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/core/reconcile	1.017s
+ok  	github.com/PithomLabs/miniapps/distance/core/runtime/v1	1.018s
+ok  	github.com/PithomLabs/miniapps/distance/core/uiapi	1.020s
+ok  	github.com/PithomLabs/miniapps/distance/core/wake	1.325s
+ok  	github.com/PithomLabs/miniapps/distance/core/worker	1.019s
+ok  	github.com/PithomLabs/miniapps/distance/db	1.016s
+?   	github.com/PithomLabs/miniapps/distance/db/cmd/dbctl	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/db/machine	1.017s
+ok  	github.com/PithomLabs/miniapps/distance/db/projector	1.188s
+ok  	github.com/PithomLabs/miniapps/distance/db/seed	1.022s
+ok  	github.com/PithomLabs/miniapps/distance/db/seed/knowledge	1.016s
+ok  	github.com/PithomLabs/miniapps/distance/db/store	1.025s
+ok  	github.com/PithomLabs/miniapps/distance/fakes	1.020s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/calendar	1.020s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/model	1.020s
+ok  	github.com/PithomLabs/miniapps/distance/fakes/slack	1.024s
+ok  	github.com/PithomLabs/miniapps/distance/local	1.021s
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/notify-stub	[no test files]
+?   	github.com/PithomLabs/miniapps/distance/local/cmd/serve	[no test files]
+ok  	github.com/PithomLabs/miniapps/distance/ui	2.120s
+ok  	github.com/PithomLabs/miniapps/scripts	6.655s
+ok  	github.com/PithomLabs/miniapps/golden-summarizer	1.013s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop	1.065s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator	1.291s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/approval	3.102s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/contacts	1.234s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/followup	1.026s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/lead	1.024s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/persist	1.852s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/pricing	1.027s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/server	1.075s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/usecase	1.037s
+ok  	github.com/PithomLabs/miniapps/mom_n_pop/estimator/worker	1.030s
+?   	github.com/PithomLabs/miniapps/mom-n-pop	[no test files]
+ok  	github.com/PithomLabs/miniapps/mom-n-pop/host	1.017s
+ok  	github.com/PithomLabs/miniapps/mom-n-pop/ops	1.014s
+?   	github.com/PithomLabs/miniapps/mom_n_pop_specbuild	[no test files]
+test-all(unit): PASS

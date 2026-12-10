@@ -14,6 +14,7 @@ import (
 	"time"
 
 	distancedb "github.com/PithomLabs/miniapps/distance/db"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Test ports (fixed, loopback-only; bind conflicts fail loudly — the
@@ -31,6 +32,14 @@ const (
 // children (test-only value; 32+ bytes per the API minimum).
 const testBootstrap = "test-bootstrap-credential-32bytes!"
 
+// testServiceToken / testSessionSecret are the UI↔Core service
+// credential and browser-session HMAC secret for role children
+// (test-only values; never real credentials).
+const (
+	testServiceToken  = "test-ui-service-credential-32bytes!"
+	testSessionSecret = "test-ui-session-secret-32bytes!!!"
+)
+
 func testDSNLifecycle(t *testing.T) string {
 	t.Helper()
 	dsn := os.Getenv("DISTANCE_TEST_DATABASE_URL")
@@ -38,6 +47,25 @@ func testDSNLifecycle(t *testing.T) string {
 		t.Skip("DISTANCE_TEST_DATABASE_URL unset (lifecycle drill runs under test-db.sh)")
 	}
 	return dsn
+}
+
+// migrateAll prepares Distance + v3 runtime schemas (serve-core
+// boots refuse on stale v3 state — drills prepare both, always).
+func migrateAll(t *testing.T, dsn string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if _, err := distancedb.Migrate(ctx, dsn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := distancedb.V3Migrate(ctx, pool); err != nil {
+		t.Fatalf("v3 migrate: %v", err)
+	}
 }
 
 func buildServe(t *testing.T) string {
@@ -79,15 +107,34 @@ func waitHealthy(t *testing.T, port int, timeout time.Duration) {
 	t.Fatalf("port %d never ready", port)
 }
 
-// startRole launches one server role; coreRoleEnv injects the drain
-// credential the core role requires (ui needs none).
-func startRole(t *testing.T, bin, dsn, role string, port int) *os.Process {
+// startRole launches one server role. Core children get the DSN +
+// drain credential + UI service token; UI children get the Core
+// URL + service token + session secret and NO DSN (proves the
+// DB-free UI launch — a DSN-requiring UI fails here). extra
+// appends k=v pairs (e.g. sidecar wake config for Core).
+func startRole(t *testing.T, bin, dsn, role string, port int, extra ...string) *os.Process {
 	t.Helper()
 	cmd := exec.Command(bin, "--role", role, "--port", fmt.Sprint(port))
-	cmd.Env = append(os.Environ(), "DISTANCE_DATABASE_URL="+dsn)
-	if role == RoleCore {
-		cmd.Env = append(cmd.Env, "DISTANCE_AGENT_BOOTSTRAP="+testBootstrap)
+	for _, e := range os.Environ() {
+		if role == RoleUI && strings.HasPrefix(e, "DISTANCE_DATABASE_URL=") {
+			continue
+		}
+		cmd.Env = append(cmd.Env, e)
 	}
+	if role == RoleCore {
+		cmd.Env = append(cmd.Env,
+			"DISTANCE_DATABASE_URL="+dsn,
+			"DISTANCE_AGENT_BOOTSTRAP="+testBootstrap,
+			"DISTANCE_UI_SERVICE_TOKEN="+testServiceToken,
+		)
+	} else {
+		cmd.Env = append(cmd.Env,
+			fmt.Sprintf("DISTANCE_CORE_URL=http://127.0.0.1:%d", testCorePort),
+			"DISTANCE_UI_SERVICE_TOKEN="+testServiceToken,
+			"DISTANCE_UI_SESSION_SECRET="+testSessionSecret,
+		)
+	}
+	cmd.Env = append(cmd.Env, extra...)
 	cmd.Stdout, cmd.Stderr = nil, nil
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start %s: %v", role, err)
@@ -95,32 +142,44 @@ func startRole(t *testing.T, bin, dsn, role string, port int) *os.Process {
 	return cmd.Process
 }
 
-// assertCoreAPIMounted proves the Core server serves the Role 2b
-// agent API: an unauthenticated drain hits AUTH (401), not 404
-// (unmounted). UI must NOT mount it (404 there).
+// assertCoreAPIMounted proves the Core server serves both Role 2b
+// APIs (agent + UI): unauthenticated calls hit AUTH (401), not 404
+// (unmounted). The UI port serves neither (404 there — it serves
+// the page surface only).
 func assertCoreAPIMounted(t *testing.T, corePort, uiPort int) {
 	t.Helper()
-	resp, err := http.Post(
-		fmt.Sprintf("http://127.0.0.1:%d/v1/drain", corePort),
-		"application/json", strings.NewReader(`{}`))
+	post := func(port int, path string) int {
+		resp, err := http.Post(
+			fmt.Sprintf("http://127.0.0.1:%d%s", port, path),
+			"application/json", strings.NewReader(`{}`))
+		if err != nil {
+			t.Fatalf("post %d%s: %v", port, path, err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := post(corePort, "/v1/drain"); code != http.StatusUnauthorized {
+		t.Fatalf("core drain unauthenticated = %d, want 401 (API mounted)", code)
+	}
+	if code := post(uiPort, "/v1/drain"); code != http.StatusNotFound {
+		t.Fatalf("ui drain unauthenticated = %d, want 404 (API must not mount on UI)", code)
+	}
+	if code := post(corePort, "/v1/ui/messages"); code != http.StatusUnauthorized {
+		t.Fatalf("core ui-messages unauthenticated = %d, want 401 (API mounted)", code)
+	}
+	if code := post(uiPort, "/v1/ui/messages"); code != http.StatusNotFound {
+		t.Fatalf("ui ui-messages = %d, want 404 (Core API must not mount on UI)", code)
+	}
+	// The UI port serves the page surface instead.
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/", uiPort))
 	if err != nil {
-		t.Fatalf("core drain: %v", err)
+		t.Fatalf("ui page: %v", err)
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("core drain unauthenticated = %d, want 401 (API mounted)", resp.StatusCode)
-	}
-	resp, err = http.Post(
-		fmt.Sprintf("http://127.0.0.1:%d/v1/drain", uiPort),
-		"application/json", strings.NewReader(`{}`))
-	if err != nil {
-		t.Fatalf("ui drain: %v", err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("ui drain unauthenticated = %d, want 404 (API must not mount on UI)", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("ui page = %d, want 200", resp.StatusCode)
 	}
 }
 
@@ -140,11 +199,7 @@ func assertPortRefuses(t *testing.T, port int) {
 // converges (readiness re-checks it).
 func TestLifecycleKillRestart(t *testing.T) {
 	dsn := testDSNLifecycle(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	if _, err := distancedb.Migrate(ctx, dsn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	migrateAll(t, dsn)
 	bin := buildServe(t)
 	ui := startRole(t, bin, dsn, RoleUI, testUIPort)
 	core := startRole(t, bin, dsn, RoleCore, testCorePort)
@@ -163,13 +218,52 @@ func TestLifecycleKillRestart(t *testing.T) {
 	if _, err := core.Wait(); err == nil {
 		t.Log("killed core reaped clean")
 	}
-	// Survivor unaffected.
-	waitHealthy(t, testUIPort, 10*time.Second)
-	// Restart converges (API mount included).
+	// Survivor stays alive but reports unready (its readyz pings
+	// Core — honest downstream reflection, not a UI crash).
+	waitUnhealthy(t, testUIPort, 10*time.Second)
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", testUIPort))
+	if err != nil {
+		t.Fatalf("ui healthz during core outage: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("ui healthz during core outage = %d, want 200 (alive)", resp.StatusCode)
+	}
+	// Restart converges (API mounts included); the UI recovers
+	// WITHOUT a restart (the relay re-resolves Core).
 	core2 := startRole(t, bin, dsn, RoleCore, testCorePort)
 	defer func() { _ = core2.Kill() }()
 	waitHealthy(t, testCorePort, 20*time.Second)
+	waitHealthy(t, testUIPort, 20*time.Second)
 	assertCoreAPIMounted(t, testCorePort, testUIPort)
+}
+
+// waitUnhealthy polls until /readyz stops returning 200 (at most
+// timeout) — the inverse of waitHealthy for outage drills.
+func waitUnhealthy(t *testing.T, port int, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if healthCode(t, port) != http.StatusOK {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("port %d stayed ready", port)
+}
+
+// healthCode GETs /readyz (0 on dial failure — distinct from any
+// HTTP status, so refuses and 503s both read as "not ready").
+func healthCode(t *testing.T, port int) int {
+	t.Helper()
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/readyz", port))
+	if err != nil {
+		return 0
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	return resp.StatusCode
 }
 
 // TestLifecycleSupervisorStopsClean verifies --all starts the two
@@ -177,16 +271,14 @@ func TestLifecycleKillRestart(t *testing.T) {
 // survivors (no orphan processes).
 func TestLifecycleSupervisorStopsClean(t *testing.T) {
 	dsn := testDSNLifecycle(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	if _, err := distancedb.Migrate(ctx, dsn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	migrateAll(t, dsn)
 	bin := buildServe(t)
 	cmd := exec.Command(bin, "--all")
 	cmd.Env = append(os.Environ(),
 		"DISTANCE_DATABASE_URL="+dsn,
 		"DISTANCE_AGENT_BOOTSTRAP="+testBootstrap,
+		"DISTANCE_UI_SERVICE_TOKEN="+testServiceToken,
+		"DISTANCE_UI_SESSION_SECRET="+testSessionSecret,
 		fmt.Sprintf("DISTANCE_UI_PORT=%d", testUIPort),
 		fmt.Sprintf("DISTANCE_CORE_PORT=%d", testCorePort),
 	)
