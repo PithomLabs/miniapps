@@ -60,7 +60,7 @@ func main() {
 func run(ctx context.Context, args []string, env func(string) string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	coreURL := fs.String("core-url", "", "Core agent-service base URL (loopback http only)")
+	coreURL := fs.String("core-url", "", "Core agent-service base URL (loopback http, or https edge proxy)")
 	tenant := fs.String("tenant", "", "tenant to drain")
 	bootstrapEnv := fs.String("bootstrap-env", "", "NAME of the env var holding the drain credential")
 	claimedBy := fs.String("claimed-by", "agent", "claim attribution label")
@@ -94,7 +94,7 @@ func run(ctx context.Context, args []string, env func(string) string, stdout, st
 		fmt.Fprintf(stderr, "agent: model: %v\n", err)
 		return 1
 	}
-	cli, err := client.New(*coreURL, bootstrap, 30*time.Second)
+	cli, err := coreClient(*coreURL, bootstrap)
 	if err != nil {
 		fmt.Fprintf(stderr, "agent: core: %v\n", err)
 		return 1
@@ -131,6 +131,16 @@ func run(ctx context.Context, args []string, env func(string) string, stdout, st
 
 // transcriptsFlag collects repeatable ref=text pairs.
 type transcriptsFlag map[string]string
+
+// coreClient selects the Core constructor by URL scheme: https
+// takes the remote edge client (Sprite → UI proxy), anything
+// else takes the loopback client (each fails closed on misuse).
+func coreClient(raw, bootstrap string) (*client.Client, error) {
+	if strings.HasPrefix(strings.ToLower(raw), "https://") {
+		return client.NewRemote(raw, bootstrap, 30*time.Second)
+	}
+	return client.New(raw, bootstrap, 30*time.Second)
+}
 
 func (t *transcriptsFlag) String() string { return fmt.Sprint(map[string]string(*t)) }
 

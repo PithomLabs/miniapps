@@ -157,35 +157,58 @@ func runServer(role string, port int) int {
 
 // startDispatch starts the dispatch-only worker on Core: pending
 // runs mark running through the D-P4-06 budgets gate, then wake.
-// The waker is the sidecar when an agent binary resolves (explicit
-// DISTANCE_AGENT_BIN, else sibling/PATH), else manual mode (runs
-// wait for an explicit agent invocation — loud, never silent).
+// The waker is the remote Sprite when DISTANCE_SPRITE_WAKE_URL is
+// set (hosted; bearer from DISTANCE_SPRITE_WAKE_TOKEN, fail
+// closed), else the sidecar when an agent binary resolves
+// (explicit DISTANCE_AGENT_BIN, else sibling/PATH), else manual
+// mode (runs wait for an explicit agent invocation — loud, never
+// silent).
 // Model script (DISTANCE_AGENT_MODEL_SCRIPT, optional) passes to
 // sidecar agents; empty means the agent default (which refuses
 // live use — fail-closed). The runner dies with the process (same
 // contract as HTTP serving); River retries undecided dispatches.
 func startDispatch(role string, port int, dsn string, pool *pgxpool.Pool) error {
 	selfURL := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-	var waker worker.Waker = wake.Manual{}
-	if bin, err := resolveAgentBin(os.Getenv("DISTANCE_AGENT_BIN")); err == nil {
-		script := os.Getenv("DISTANCE_AGENT_MODEL_SCRIPT")
+	waker, how, err := selectWaker(os.Getenv, selfURL, role)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("serve: %s dispatch: %s\n", role, how)
+	if _, err := local.ServeDispatch(context.Background(), pool, dsn, waker); err != nil {
+		return fmt.Errorf("dispatch start: %w", err)
+	}
+	return nil
+}
+
+// selectWaker picks the dispatch waker (pure in env/selfURL —
+// subprocess-free, DB-free, fully testable). Hosted Sprite wake
+// wins when explicitly configured (fail closed on a half-present
+// pair); else the local sidecar; else manual mode. The three
+// never mix.
+func selectWaker(env func(string) string, selfURL, role string) (worker.Waker, string, error) {
+	_ = role
+	if spriteURL := env("DISTANCE_SPRITE_WAKE_URL"); spriteURL != "" {
+		token := env("DISTANCE_SPRITE_WAKE_TOKEN")
+		remote, err := wake.NewRemote(wake.RemoteConfig{WakeURL: spriteURL, Bearer: token})
+		if err != nil {
+			return nil, "", fmt.Errorf("dispatch waker: %w", err)
+		}
+		return remote, "remote Sprite wake", nil
+	}
+	if bin, err := resolveAgentBin(env("DISTANCE_AGENT_BIN")); err == nil {
+		script := env("DISTANCE_AGENT_MODEL_SCRIPT")
 		sidecar, err := wake.New(wake.Config{
 			Bin: bin, CoreURL: selfURL,
 			BootstrapEnv: "DISTANCE_AGENT_BOOTSTRAP", ModelScript: script,
 			Log: os.Stderr,
 		})
 		if err != nil {
-			return fmt.Errorf("dispatch waker: %w", err)
+			return nil, "", fmt.Errorf("dispatch waker: %w", err)
 		}
-		waker = sidecar
-		fmt.Printf("serve: %s dispatch: sidecar wake via %s\n", role, bin)
+		return sidecar, "sidecar wake via " + bin, nil
 	} else {
-		fmt.Printf("serve: %s dispatch: no agent binary (%v) — manual wake mode\n", role, err)
+		return wake.Manual{}, "manual wake mode (no agent binary: " + err.Error() + ")", nil
 	}
-	if _, err := local.ServeDispatch(context.Background(), pool, dsn, waker); err != nil {
-		return fmt.Errorf("dispatch start: %w", err)
-	}
-	return nil
 }
 
 // runUI serves the POC page DB-free (no DSN resolved, none read —
@@ -216,7 +239,20 @@ func runUI(port int) int {
 }
 
 func listenServe(role string, port int, h http.Handler) int {
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	bind := "127.0.0.1"
+	// The UI listener alone may bind publicly (hosted edge for
+	// Fly Proxy); every other role stays loopback-only. The bind
+	// must be an IP literal — anything else fails closed.
+	if role == local.RoleUI {
+		if v := os.Getenv("DISTANCE_UI_BIND"); v != "" {
+			if net.ParseIP(v) == nil {
+				fmt.Fprintln(os.Stderr, "serve: bad DISTANCE_UI_BIND (IP literal required)")
+				return 1
+			}
+			bind = v
+		}
+	}
+	addr := net.JoinHostPort(bind, strconv.Itoa(port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "serve: listen:", err)

@@ -56,7 +56,7 @@
 | D-REF-07 | Demo tasks up/test/down/fly | done | plans/evidence/d-ref-07/demo-proof.json |
 | D-REF-08 | Acceptance + diagram + report + PR | done | plans/evidence/d-ref-08/acceptance-proof.json |
 | D-FLY-00 | Preflight, base verify, resource plan | done | plans/evidence/d-fly-00/preflight-proof.json |
-| D-FLY-01 | Hosted transport (proxy, remote client, waker) | todo | plans/evidence/d-fly-01/transport-proof.json |
+| D-FLY-01 | Hosted transport (proxy, remote client, waker) | done | plans/evidence/d-fly-01/transport-proof.json |
 | D-FLY-02 | Sprite listener, Service, Tasks hold | todo | plans/evidence/d-fly-02/listener-proof.json |
 | D-FLY-03 | Dockerfile, entrypoint, fly.toml | todo | plans/evidence/d-fly-03/packaging-proof.json |
 | D-FLY-04 | fly:* tasks + secure binding | todo | plans/evidence/d-fly-04/tasks-proof.json |
