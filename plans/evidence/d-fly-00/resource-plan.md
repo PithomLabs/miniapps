@@ -1,9 +1,11 @@
 # WP0 resource plan (D-FLY-00)
 
 Base: `9766a29f` (PR #8 merge, verified exact).
-Org: `personal` for Fly apps/machines; Sprites API reports the
-same account as `isagani-mendoza` (observed in sprite object —
-WP4/WP5 scripts pass each surface its working slug explicitly).
+Org: `personal` for all Fly and Sprite operations (verified
+working on both surfaces). The Sprites API echoes an
+account-specific handle in its objects — scripts and evidence
+pipelines must scrub that handle from captured output (see
+WP4/WP5 evidence rules). It must never appear in repo files.
 
 ## Target resources (all new; never adopt)
 

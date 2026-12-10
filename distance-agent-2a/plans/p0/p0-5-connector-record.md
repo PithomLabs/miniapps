@@ -8,12 +8,12 @@ credential exposure. Token values never displayed, logged, or stored.
 
 | Item | Value | Source |
 |---|---|---|
-| Fly identity | gani.mendoza@gmail.com | `fly auth whoami` |
-| Orgs | `personal` (Isagani Mendoza) + `pithomlabs` (SHARED) | `fly orgs list` |
-| Sprites (personal/`isagani-mendoza`) | `hello`, `miniapps` — both `cold`, backend `sprites_1`, URL auth `sprite` | `fly sprites api -o personal /v1/sprites` |
+| Fly identity | verified login (address redacted) | `fly auth whoami` |
+| Orgs | `personal` + `pithomlabs` (SHARED) | `fly orgs list` |
+| Sprites (personal org) | `hello`, `miniapps` — both `cold`, backend `sprites_1`, URL auth `sprite` | `fly sprites api -o personal /v1/sprites` |
 | Sprites (pithomlabs) | none | `fly sprites list --org pithomlabs` (empty) |
 | Region catalog | available (`jnb/sin/syd/nrt/ams/…`) | `fly platform regions` |
-| Slack workspace | Pithom Labs (`T0CMVDPLKPZ`) | `auth.test` via `slack-token` file |
+| Slack workspace | verified via `auth.test` (workspace ID redacted) | `auth.test` via `slack-token` file |
 | Slack bot | `miniapps` (`U0CP949MGC8`, `B0CMZBL3VEK`) | same; `ok:true` |
 | Slack token files | `slack-token` live (60 B, 0600); `slack-bot.token` EMPTY (0 B) | `ls -la` (names/sizes only) |
 
