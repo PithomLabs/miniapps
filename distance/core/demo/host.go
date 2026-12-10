@@ -29,17 +29,18 @@ import (
 const demoPrincipal = "demo-owner"
 
 // Host is the bound v3 demo runtime: Class A executor, Class B/C/D
-// async host, and the demo ingress mux. WP3 wires create/get +
-// the acknowledge Job binding + Start callee; WP4 adds capability
-// + workers, WP5/WP6 their bindings. One Host serves all four.
+// async host, the demo ingress mux, and the v3 worker client (Job
+// execution from WP4; Batch/Flow workers join in WP5/WP6). One Host
+// serves all four classes.
 type Host struct {
 	Exec  *execa.Executor
 	Async *execb.Host
 	Mux   *http.ServeMux
 
-	ks     *kpgstore.Store
-	river  *riverqueue.Client[pgx.Tx]
-	grants *fx.GrantStore
+	ks      *kpgstore.Store
+	river   *riverqueue.Client[pgx.Tx]
+	grants  *fx.GrantStore
+	started bool
 }
 
 // NewHost builds + binds the demo runtime over pool (v3 schema must
@@ -47,9 +48,16 @@ type Host struct {
 // serve Verifies at boot and refuses stale schema). dsn opens the
 // durable kernel stores (k6 markers, journal, receipts — never
 // memory: duplicate-delivery proofs must survive restarts).
-func NewHost(ctx context.Context, pool *pgxpool.Pool, dsn string) (*Host, error) {
+// notifyURL is the notify-stub origin (required — the ack
+// capability binds it; a dead URL fails closed at execution, never
+// silently). Workers start via StartWorkers (explicit: tests
+// control execution timing; serve starts at boot).
+func NewHost(ctx context.Context, pool *pgxpool.Pool, dsn, notifyURL string) (*Host, error) {
 	if pool == nil || dsn == "" {
 		return nil, fmt.Errorf("demo: pool and dsn required")
+	}
+	if notifyURL == "" {
+		return nil, fmt.Errorf("demo: notify URL required")
 	}
 	pol := policy.Default()
 	if err := pol.Validate(); err != nil {
@@ -88,9 +96,34 @@ func NewHost(ctx context.Context, pool *pgxpool.Pool, dsn string) (*Host, error)
 		ks.Close()
 		return nil, err
 	}
-	// Insert-only River client (Start enqueues in-tx; WP4 starts
-	// workers on a separate client for execution).
-	river, err := riverqueue.NewClient(riverpgxv5.New(pool), &riverqueue.Config{})
+	conn, err := fx.NewConn(&http.Client{Timeout: 10 * time.Second}, notifyURL, 1<<20)
+	if err != nil {
+		ks.Close()
+		return nil, err
+	}
+	if err := execb.BindCapability(async, notifyCap{}, notifyDecl, conn); err != nil {
+		ks.Close()
+		return nil, err
+	}
+	// Effect authorization for the Start caller (Command-started
+	// Jobs execute AS the demo principal — tenant-bound, mom shape).
+	if err := grants.Grant(ctx, seed.DemoTenantID, demoPrincipal, "op:request.acknowledge", "request.acknowledge"); err != nil {
+		ks.Close()
+		return nil, err
+	}
+	jworker, err := execb.NewWorker(async, pool)
+	if err != nil {
+		ks.Close()
+		return nil, err
+	}
+	workers := riverqueue.NewWorkers()
+	riverqueue.AddWorker(workers, jworker)
+	// One client serves Start (enqueue pre-Start) and execution
+	// (post-StartWorkers): no second client, no split brain.
+	river, err := riverqueue.NewClient(riverpgxv5.New(pool), &riverqueue.Config{
+		Queues:  map[string]riverqueue.QueueConfig{"default": {MaxWorkers: 4}},
+		Workers: workers,
+	})
 	if err != nil {
 		ks.Close()
 		return nil, err
@@ -118,6 +151,28 @@ func NewHost(ctx context.Context, pool *pgxpool.Pool, dsn string) (*Host, error)
 	return &Host{Exec: exec, Async: async, Mux: mux, ks: ks, river: river, grants: grants}, nil
 }
 
+// StartWorkers starts Job execution (idempotent guard: double
+// start refuses loudly instead of double-driving the queue).
+func (h *Host) StartWorkers(ctx context.Context) error {
+	if h.started {
+		return fmt.Errorf("demo: workers already started")
+	}
+	if err := h.river.Start(ctx); err != nil {
+		return err
+	}
+	h.started = true
+	return nil
+}
+
+// StopWorkers drains execution (in-flight Jobs finish within ctx).
+func (h *Host) StopWorkers(ctx context.Context) error {
+	if !h.started {
+		return nil
+	}
+	h.started = false
+	return h.river.Stop(ctx)
+}
+
 // demoGrants covers the demo principal for the WP3 ops (later WPs
 // extend this list with their own permissions + tests). The Start
 // authz is distinct from invocation authz: starting a Job needs
@@ -135,10 +190,17 @@ func demoGrants() []authz.Grant {
 	return out
 }
 
-// Close releases the kernel store (call after workers stop; WP3
-// starts no workers, but the Close contract holds regardless).
+// Close stops workers (10s drain) and releases the kernel store.
 func (h *Host) Close() {
-	if h != nil && h.ks != nil {
+	if h == nil {
+		return
+	}
+	if h.started {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = h.StopWorkers(ctx)
+	}
+	if h.ks != nil {
 		h.ks.Close()
 	}
 }

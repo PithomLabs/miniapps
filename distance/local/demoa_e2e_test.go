@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,13 +23,53 @@ import (
 // loopback-only like the other drill ports).
 const testRefusePort = 18091
 
+// testNotifyPort serves the notify-stub sidecar (WP4 execution
+// proof needs a real provider endpoint on the loop).
+const testNotifyPort = 18092
+
+func buildNotifyStub(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "notify-stub")
+	cmd := exec.Command("go", "build", "-o", bin, "./cmd/notify-stub")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build notify-stub: %v\n%s", err, out)
+	}
+	return bin
+}
+
+// startNotifyStub runs the stub sidecar and waits for health.
+func startNotifyStub(t *testing.T, bin string, port int) *os.Process {
+	t.Helper()
+	cmd := exec.Command(bin, "--port", fmt.Sprint(port))
+	cmd.Stdout, cmd.Stderr = nil, nil
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start notify-stub: %v", err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	url := fmt.Sprintf("http://127.0.0.1:%d/healthz", port)
+	for time.Now().Before(deadline) {
+		if resp, err := http.Get(url); err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return cmd.Process
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	_ = cmd.Process.Kill()
+	t.Fatalf("notify-stub never healthy")
+	return nil
+}
+
 // TestLifecycleDemoClassA proves the Class A demo path end to end
 // with real processes and a real database: browser clicks Run on
 // example A → UI relays → Core creates via the v3 Command and
 // reads back via the Query → the result names the stored request.
-// The acknowledgement Job row exists (enqueued atomically); no
-// worker executes it in WP3. The demo ingress bearer gate is
-// proven too (direct unauthenticated calls 401).
+// The acknowledgement Job row exists (enqueued atomically) AND
+// executes exactly once against the notify-stub sidecar (WP4).
+// The demo ingress bearer gate is proven too (direct
+// unauthenticated calls 401).
 func TestLifecycleDemoClassA(t *testing.T) {
 	dsn := testDSNLifecycle(t)
 	migrateAll(t, dsn)
@@ -43,9 +84,16 @@ func TestLifecycleDemoClassA(t *testing.T) {
 		t.Fatalf("demo seed: %v", err)
 	}
 
+	stubBin := buildNotifyStub(t)
+	stubP := startNotifyStub(t, stubBin, testNotifyPort)
+	defer func() { _ = stubP.Kill() }()
+	notifyURL := fmt.Sprintf("http://127.0.0.1:%d", testNotifyPort)
+
 	bin := buildServe(t)
 	uiP := startRole(t, bin, dsn, RoleUI, testUIPort)
-	core := startRole(t, bin, dsn, RoleCore, testCorePort)
+	core := startRole(t, bin, dsn, RoleCore, testCorePort,
+		"DISTANCE_DEMO_NOTIFY_URL="+notifyURL,
+	)
 	defer func() { _ = uiP.Kill(); _ = core.Kill() }()
 	waitHealthy(t, testUIPort, 20*time.Second)
 	waitHealthy(t, testCorePort, 20*time.Second)
@@ -104,6 +152,50 @@ func TestLifecycleDemoClassA(t *testing.T) {
 		AND args->>'key' = $1`, "ack:"+id).Scan(&jobs); err != nil || jobs != 1 {
 		t.Fatalf("ack jobs: %d %v", jobs, err)
 	}
+	// WP4 execution: the Job runs its one Effect against the stub
+	// sidecar (poll the stub's receipts for this request id).
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		if stubReceived(t, notifyURL, id) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("ack never reached the stub")
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	// Settle window: a duplicate Effect would land within seconds.
+	time.Sleep(3 * time.Second)
+	if n := stubReceivedCount(t, notifyURL, id); n != 1 {
+		t.Fatalf("stub receipts for %s: %d (want exactly 1)", id, n)
+	}
+}
+
+// stubReceived reports whether the stub recorded id (one poll).
+func stubReceived(t *testing.T, notifyURL, id string) bool {
+	t.Helper()
+	return stubReceivedCount(t, notifyURL, id) >= 1
+}
+
+// stubReceivedCount counts the stub's receipts for id.
+func stubReceivedCount(t *testing.T, notifyURL, id string) int {
+	t.Helper()
+	resp, err := http.Get(notifyURL + "/received")
+	if err != nil {
+		t.Fatalf("stub received: %v", err)
+	}
+	defer resp.Body.Close()
+	var rec []map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&rec); err != nil {
+		t.Fatalf("stub decode: %v", err)
+	}
+	n := 0
+	for _, m := range rec {
+		if m["request_id"] == id {
+			n++
+		}
+	}
+	return n
 }
 
 // TestServeRefusesStaleV3Schema proves the Core boot gate: against

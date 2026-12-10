@@ -50,7 +50,7 @@
 | D-REF-01 | UI shell + conversation path + SSE projection | done | plans/evidence/d-ref-01/ui-proof.json |
 | D-REF-02 | Sprite wake path, local sidecar | done | plans/evidence/d-ref-02/wake-proof.json |
 | D-REF-03 | Class A request ops + Job continuation | done | plans/evidence/d-ref-03/classa-proof.json |
-| D-REF-04 | Class B acknowledge Job + fake Effect | todo | plans/evidence/d-ref-04/classb-proof.json |
+| D-REF-04 | Class B acknowledge Job + fake Effect | done | plans/evidence/d-ref-04/classb-proof.json |
 | D-REF-05 | Class C import-samples Batch | todo | plans/evidence/d-ref-05/classc-proof.json |
 | D-REF-06 | Class D approval Flow + UI decision | todo | plans/evidence/d-ref-06/classd-proof.json |
 | D-REF-07 | Demo tasks up/test/down/fly | todo | plans/evidence/d-ref-07/demo-proof.json |

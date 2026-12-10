@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +21,9 @@ import (
 	distancedb "github.com/PithomLabs/miniapps/distance/db"
 	"github.com/PithomLabs/miniapps/distance/db/seed"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	riverqueue "github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
 
 func testPool(t *testing.T) (*pgxpool.Pool, string) {
@@ -64,16 +68,77 @@ func mkID(t *testing.T, prefix string) string {
 	return fmt.Sprintf("%s_%s_%d", prefix, strings.ReplaceAll(t.Name(), "/", "_"), demoSeq)
 }
 
-func testHost(t *testing.T, pool *pgxpool.Pool, dsn string) (*Host, *httptest.Server) {
+func testHost(t *testing.T, pool *pgxpool.Pool, dsn string) (*Host, *httptest.Server, *stubNotify) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	h, err := NewHost(ctx, pool, dsn)
+	st := &stubNotify{seen: map[string]map[string]any{}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/send", func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&m); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		ef, _ := m["effect"].(string)
+		st.mu.Lock()
+		if _, ok := st.seen[ef]; !ok {
+			st.seen[ef] = m
+			st.rec = append(st.rec, m)
+		}
+		st.mu.Unlock()
+		_, _ = w.Write([]byte(`{"sent":true}`))
+	})
+	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
+		st.mu.Lock()
+		_, ok := st.seen[r.URL.Query().Get("effect")]
+		st.mu.Unlock()
+		if ok {
+			_, _ = w.Write([]byte(`{"sent":true}`))
+		} else {
+			_, _ = w.Write([]byte(`{"sent":false}`))
+		}
+	})
+	stub := httptest.NewServer(mux)
+	t.Cleanup(stub.Close)
+	h, err := NewHost(ctx, pool, dsn, stub.URL)
 	if err != nil {
 		t.Fatalf("host: %v", err)
 	}
 	t.Cleanup(h.Close)
-	return h, httptest.NewServer(h.Mux)
+	return h, httptest.NewServer(h.Mux), st
+}
+
+// stubNotify is the in-test notify provider double (same contract
+// as the notify-stub binary: dedups by effect id, answers status,
+// exposes receipts for assertions).
+type stubNotify struct {
+	mu   sync.Mutex
+	seen map[string]map[string]any
+	rec  []map[string]any
+}
+
+func (s *stubNotify) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.rec)
+}
+
+// countFor scopes the count to one request id. Execution tests
+// share one database: a running worker also picks up earlier
+// tests' leftover jobs (real at-least-once behavior — a shared
+// worker would execute them too), so assertions scope to the
+// test's own key instead of absolute stub counts.
+func (s *stubNotify) countFor(requestID string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, m := range s.rec {
+		if m["request_id"] == requestID {
+			n++
+		}
+	}
+	return n
 }
 
 func postJSON(t *testing.T, url string, body any) (int, map[string]any) {
@@ -110,7 +175,7 @@ func jobCount(t *testing.T, pool *pgxpool.Pool, op, key string) int {
 // returns the row; the acknowledgement Job enqueues atomically.
 func TestDemoCreateGet(t *testing.T) {
 	pool, dsn := testPool(t)
-	_, ts := testHost(t, pool, dsn)
+	_, ts, _ := testHost(t, pool, dsn)
 	defer ts.Close()
 	id := mkID(t, "req")
 
@@ -136,7 +201,7 @@ func TestDemoCreateGet(t *testing.T) {
 // with the row (neither a second row nor a second job survives).
 func TestDemoContinuationAtomic(t *testing.T) {
 	pool, dsn := testPool(t)
-	_, ts := testHost(t, pool, dsn)
+	_, ts, _ := testHost(t, pool, dsn)
 	defer ts.Close()
 	id := mkID(t, "req")
 
@@ -172,7 +237,7 @@ func TestDemoContinuationAtomic(t *testing.T) {
 // row is uniformly not-found (no existence oracle).
 func TestDemoTenantIsolation(t *testing.T) {
 	pool, dsn := testPool(t)
-	_, ts := testHost(t, pool, dsn)
+	_, ts, _ := testHost(t, pool, dsn)
 	defer ts.Close()
 	id := mkID(t, "req")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -192,11 +257,138 @@ func TestDemoTenantIsolation(t *testing.T) {
 	}
 }
 
+// TestDemoAckExecutes proves Class B execution: the Command-started
+// ack Job runs its one fake Effect exactly once (workers started,
+// stub records one POST, job completes).
+func TestDemoAckExecutes(t *testing.T) {
+	pool, dsn := testPool(t)
+	h, ts, stub := testHost(t, pool, dsn)
+	defer ts.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := h.StartWorkers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	id := mkID(t, "req")
+	if code, _ := postJSON(t, ts.URL+"/v1/demo/request.create",
+		map[string]any{"request_id": id, "title": "ack me"}); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	deadline := time.Now().Add(60 * time.Second)
+	for stub.countFor(id) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("ack never executed")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	// Settle window: a duplicate Effect would land within seconds.
+	time.Sleep(3 * time.Second)
+	if n := stub.countFor(id); n != 1 {
+		t.Fatalf("stub posts for %s: %d (want exactly 1)", id, n)
+	}
+	var state string
+	deadline = time.Now().Add(30 * time.Second)
+	for {
+		if err := pool.QueryRow(ctx, `SELECT state FROM river_job
+			WHERE kind = 'miniapp.job' AND args->>'key' = $1`, "ack:"+id).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		if state == "completed" {
+			break
+		}
+		if state == "discarded" || state == "cancelled" {
+			t.Fatalf("job %s", state)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("job stuck %s", state)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// TestDemoAckDuplicateConverges proves duplicate delivery converges:
+// a retried (redriven) ack Job performs NO second Effect (one stub
+// POST total) — fx markers + provider EffectID honoring, not luck.
+func TestDemoAckDuplicateConverges(t *testing.T) {
+	pool, dsn := testPool(t)
+	h, ts, stub := testHost(t, pool, dsn)
+	defer ts.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := h.StartWorkers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	id := mkID(t, "req")
+	if code, _ := postJSON(t, ts.URL+"/v1/demo/request.create",
+		map[string]any{"request_id": id, "title": "redrive me"}); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	deadline := time.Now().Add(60 * time.Second)
+	for stub.countFor(id) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("ack never executed")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	// Redrive the SAME completed job through River's public retry.
+	var jobID int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM river_job
+		WHERE kind = 'miniapp.job' AND args->>'key' = $1`, "ack:"+id).Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	retryClient, err := riverqueue.NewClient(riverpgxv5.New(pool), &riverqueue.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := retryClient.JobRetry(ctx, jobID); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	// Let the redrive execute (poll for the job to settle again).
+	deadline = time.Now().Add(30 * time.Second)
+	for {
+		var state string
+		if err := pool.QueryRow(ctx, `SELECT state FROM river_job WHERE id = $1`, jobID).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		if state == "completed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("redrive stuck %s", state)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	// Settle window: a second Effect would land within seconds.
+	time.Sleep(3 * time.Second)
+	if n := stub.countFor(id); n != 1 {
+		t.Fatalf("stub posts for %s after redrive: %d (want exactly 1)", id, n)
+	}
+}
+
+// TestDemoAckDoubleStart proves enqueue convergence: two Commands
+// with the same LogicalKey yield ONE ack Job (same-key Commands
+// converge; the handler — and its Start — runs once).
+func TestDemoAckDoubleStart(t *testing.T) {
+	pool, dsn := testPool(t)
+	_, ts, _ := testHost(t, pool, dsn)
+	defer ts.Close()
+	id := mkID(t, "req")
+	for i := 0; i < 2; i++ {
+		if code, _ := postJSON(t, ts.URL+"/v1/demo/request.create",
+			map[string]any{"request_id": id, "title": "twice"}); code != 200 {
+			t.Fatalf("create %d: %d", i, code)
+		}
+	}
+	if n := jobCount(t, pool, "request.acknowledge", "ack:"+id); n != 1 {
+		t.Fatalf("ack jobs: %d (want exactly 1)", n)
+	}
+}
+
 // TestDemoValidation proves malformed Commands fail closed with no
 // row and no Job (no provider touchable — WP3 starts no workers).
 func TestDemoValidation(t *testing.T) {
 	pool, dsn := testPool(t)
-	_, ts := testHost(t, pool, dsn)
+	_, ts, _ := testHost(t, pool, dsn)
 	defer ts.Close()
 	for name, body := range map[string]any{
 		"empty-id":    map[string]any{"request_id": "", "title": "x"},

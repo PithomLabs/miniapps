@@ -139,7 +139,11 @@ func runServer(role string, port int) int {
 			fmt.Fprintln(os.Stderr, "serve:", err)
 			return 1
 		}
-		if err := srv.MountDemo(demoCtx, []byte(svc), dsn); err != nil {
+		notifyURL := os.Getenv("DISTANCE_DEMO_NOTIFY_URL")
+		if notifyURL == "" {
+			notifyURL = "http://" + net.JoinHostPort("127.0.0.1", envOr("DISTANCE_NOTIFY_PORT", "18099"))
+		}
+		if err := srv.MountDemo(demoCtx, []byte(svc), dsn, notifyURL); err != nil {
 			fmt.Fprintln(os.Stderr, "serve: mount demo API:", err)
 			return 1
 		}

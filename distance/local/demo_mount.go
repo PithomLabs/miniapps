@@ -18,9 +18,12 @@ import (
 // the service bearer (loopback + service auth, same posture as the
 // other Core APIs — the browser never calls it directly; the UI
 // process relays with session + CSRF). dsn opens the demo host's
-// durable kernel stores. The v3 schema must be release-migrated
-// first (RequireDemoSchema at boot refuses otherwise).
-func (s *Server) MountDemo(ctx context.Context, token []byte, dsn string) error {
+// durable kernel stores; notifyURL binds the ack capability (a dead
+// URL fails closed at execution, never silently). Workers start
+// with the mount (serve boots execution; tests control it
+// explicitly). The v3 schema must be release-migrated first
+// (RequireDemoSchema at boot refuses otherwise).
+func (s *Server) MountDemo(ctx context.Context, token []byte, dsn, notifyURL string) error {
 	if s.Role != RoleCore {
 		return fmt.Errorf("local: demo API mounts on core only (role %q)", s.Role)
 	}
@@ -30,12 +33,17 @@ func (s *Server) MountDemo(ctx context.Context, token []byte, dsn string) error 
 	if len(token) < 32 {
 		return fmt.Errorf("local: demo service token too short")
 	}
-	h, err := demo.NewHost(ctx, s.Pool, dsn)
+	h, err := demo.NewHost(ctx, s.Pool, dsn, notifyURL)
 	if err != nil {
+		return err
+	}
+	if err := h.StartWorkers(ctx); err != nil {
+		h.Close()
 		return err
 	}
 	sum := sha256.Sum256(token)
 	s.demoAPI = serviceGate(sum[:], h.Mux)
+	s.demoHost = h
 	return nil
 }
 
