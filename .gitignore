@@ -29,3 +29,6 @@ coverage*.html
 
 # Fly live-proof state (bound markers, 0600 token staging — never committed)
 /.fly/
+
+# Python bytecode (battery runs)
+__pycache__/
