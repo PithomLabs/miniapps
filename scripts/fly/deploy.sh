@@ -50,16 +50,12 @@ done
 echo "fly:deploy: UI ready: $ui" >&2
 
 # --- 4. Sprite: create (or converge) ---
-if "$FLYBIN" sprites list -o "$FLY_ORG" 2>/dev/null | grep -qx "$FLY_SPRITE"; then
-  if fly_deployed && [ "$(fly_state_get deployed sprite)" = "$FLY_SPRITE" ]; then
-    echo "fly:deploy: sprite recorded ours (converge)" >&2
-  else
-    fly_err "refusing: sprite $FLY_SPRITE exists but is not recorded as ours"
-    exit 2
-  fi
-else
+sprite_resolve "$FLYBIN" || exit 2
+if [ "$SPRITE_ACTION" = "create" ]; then
   "$FLYBIN" sprites create --skip-console -o "$FLY_ORG" "$FLY_SPRITE" >/dev/null || { fly_err "sprite create failed"; exit 2; }
   echo "fly:deploy: sprite created: $FLY_SPRITE" >&2
+else
+  echo "fly:deploy: sprite converged: $FLY_SPRITE" >&2
 fi
 SPRITE_URL="$("$FLYBIN" sprites info -s "$FLY_SPRITE" -o "$FLY_ORG" 2>/dev/null | grep -i "^URL:" | awk '{print $2}' | tr -d '\r')"
 [ -n "$SPRITE_URL" ] || { fly_err "cannot read sprite URL"; exit 2; }
@@ -80,7 +76,7 @@ MDIGEST="$(sha256sum "$MODEL" | cut -d' ' -f1)"
 echo "fly:deploy: sprite binaries built ($GOARCH); model digest recorded" >&2
 
 # --- 6. Push files (binaries + model + 0600 wake config) ---
-RDIR=/home/sprite/ref/agent
+RDIR="$FLY_SPRITE_DIR"
 "$FLYBIN" sprites exec -o "$FLY_ORG" -s "$FLY_SPRITE" -- mkdir -p "$RDIR" >/dev/null || exit 2
 "$FLYBIN" sprites file push -o "$FLY_ORG" -s "$FLY_SPRITE" "$TMPD/agent" "$RDIR/agent" >/dev/null || exit 2
 "$FLYBIN" sprites file push -o "$FLY_ORG" -s "$FLY_SPRITE" "$TMPD/sprite-wake" "$RDIR/sprite-wake" >/dev/null || exit 2
@@ -94,6 +90,8 @@ echo "fly:deploy: sprite files pushed + verified" >&2
 
 # --- 7. Service (boot/cold-wake supervision) ---
 TENANT="tn_demo01"
+# Delete-then-create: deterministic on both fresh and converged sprites.
+"$FLYBIN" sprites exec -o "$FLY_ORG" -s "$FLY_SPRITE" -- sprite-env services delete agent-wake >/dev/null 2>&1 || true
 "$FLYBIN" sprites exec -o "$FLY_ORG" -s "$FLY_SPRITE" -- sprite-env services create agent-wake \
   --cmd "$RDIR/sprite-wake" \
   --args "--port,8080,--config,$RDIR/wake.json,--core-url,$ui/_agent,--tenant,$TENANT,--agent-bin,$RDIR/agent,--model-script,$RDIR/model.json,--model-script-sha256,$MDIGEST" \

@@ -1,6 +1,8 @@
 package scripts
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,7 +28,7 @@ case "$1 $2" in
   "apps destroy") echo "destroyed";;
   "sprites list") printf '%s' "${STUB_SPRITES:-}";;
   "sprites info") echo "URL: ${STUB_SPRITE_URL:-https://stub-test.sprites.app}";;
-  "sprites exec") printf '%s' "${STUB_EXEC:-}";;
+  "sprites exec") if printf '%s' "$*" | grep -q "services get"; then printf '%s' "${STUB_SERVICE:-}"; elif printf '%s' "$*" | grep -q "sha256sum"; then printf '%s' "${STUB_SHA:-}"; else printf '%s' "${STUB_EXEC:-}"; fi;;
   "sprites config") echo "url-auth updated";;
   "sprites destroy") echo "sprite destroyed";;
   "sprites file") echo "pushed";;
@@ -500,4 +502,93 @@ func TestFlyBindRefusesHeadless(t *testing.T) {
 	} else if !strings.Contains(out, "no TTY") {
 		t.Errorf("no TTY warning:\n%s", out)
 	}
+}
+
+// sprite_resolve matrix: free creates, recorded converges,
+// foreign refuses hard, ours prompts (adopt/rename/abort).
+func TestFlySpriteResolve(t *testing.T) {
+	resolve := func(t *testing.T) (string, int) {
+		t.Helper()
+		cmd := exec.Command("bash", "-c", `. fly/lib.sh; sprite_resolve "$FLYBIN" && echo "ACTION=$SPRITE_ACTION NAME=$FLY_SPRITE"`)
+		out, err := cmd.CombinedOutput()
+		code := 0
+		if err != nil {
+			if ee, ok := err.(*exec.ExitError); ok {
+				code = ee.ExitCode()
+			} else {
+				t.Fatal(err)
+			}
+		}
+		return string(out), code
+	}
+	newEnv := func(t *testing.T) {
+		t.Helper()
+		flybin, _ := writeStub(t)
+		flyEnv(t, flybin)
+	}
+	// Free name creates.
+	newEnv(t)
+	if out, code := resolve(t); code != 0 || !strings.Contains(out, "ACTION=create") {
+		t.Errorf("free: code=%d out=%q", code, out)
+	}
+	// Recorded-ours converges.
+	dir := os.Getenv("FLY_DIR_OVERRIDE")
+	rec := "ts=1\napp=distance-ref-live\nsprite=distance-ref-agent\nsprite_url=https://s.invalid\nui=https://u.invalid\nregion=iad\ngoarch=amd64\n"
+	if err := os.WriteFile(filepath.Join(dir, "deployed"), []byte(rec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	newEnv(t)
+	t.Setenv("STUB_SPRITES", "distance-ref-agent")
+	dir2 := os.Getenv("FLY_DIR_OVERRIDE")
+	if err := os.WriteFile(filepath.Join(dir2, "deployed"), []byte(rec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := resolve(t); code != 0 || !strings.Contains(out, "ACTION=converge") {
+		t.Errorf("recorded: code=%d out=%q", code, out)
+	}
+	// Taken + foreign service refuses hard.
+	newEnv(t)
+	t.Setenv("STUB_SPRITES", "distance-ref-agent")
+	t.Setenv("STUB_SERVICE", "cmd: /other/bin")
+	if out, code := resolve(t); code == 0 {
+		t.Errorf("foreign adopted: %q", out)
+	} else if !strings.Contains(out, "foreign") {
+		t.Errorf("no foreign warning: %q", out)
+	}
+	// Taken + ours + no TTY refuses (choice needs interaction).
+	newEnv(t)
+	t.Setenv("STUB_SPRITES", "distance-ref-agent")
+	digest := modelDigest(t)
+	t.Setenv("STUB_SERVICE", "cmd: /home/sprite/ref/agent/sprite-wake")
+	t.Setenv("STUB_SHA", digest+"  /home/sprite/ref/agent/model.json")
+	if out, code := resolve(t); code == 0 {
+		t.Errorf("adopted without a choice: %q", out)
+	} else if !strings.Contains(out, "no TTY") {
+		t.Errorf("no TTY warning: %q", out)
+	}
+	// Taken + ours + adopt converges.
+	t.Setenv("FLY_DEPLOY_CHOICE", "adopt")
+	if out, code := resolve(t); code != 0 || !strings.Contains(out, "ACTION=converge") {
+		t.Errorf("adopt failed: code=%d out=%q", code, out)
+	}
+	// Taken + ours + rename creates under the new name.
+	t.Setenv("FLY_DEPLOY_CHOICE", "new")
+	t.Setenv("FLY_SPRITE_OVERRIDE", "distance-ref-agent2")
+	if out, code := resolve(t); code != 0 || !strings.Contains(out, "ACTION=create NAME=distance-ref-agent2") {
+		t.Errorf("rename failed: code=%d out=%q", code, out)
+	}
+}
+
+func modelDigest(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "scripts", "demo", "model.json"))
+	if err != nil {
+		// cwd is scripts/ in this package.
+		raw, err = os.ReadFile(filepath.Join("demo", "model.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }

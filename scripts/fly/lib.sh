@@ -23,6 +23,8 @@ if [ -f "$FLY_DIR/bound" ]; then
   unset _a _s
 fi
 FLY_REGION="iad"
+# Remote agent dir on the sprite (binaries + model + wake config).
+FLY_SPRITE_DIR="/home/sprite/ref/agent"
 
 fly_err() { echo "fly: $*" >&2; }
 fly_die() { fly_err "$@"; exit "${FLY_EXIT:-1}"; }
@@ -84,6 +86,80 @@ secret_scan() {
 # Bound-state helpers (.fly/ is gitignored, 0600 secrets).
 fly_bound() { [ -f "$FLY_DIR/bound" ]; }
 fly_deployed() { [ -f "$FLY_DIR/deployed" ]; }
+
+# sprite_taken: true when the sprite name exists.
+sprite_taken() {
+  "$1" sprites list -o "$FLY_ORG" 2>/dev/null | grep -qx "$FLY_SPRITE"
+}
+
+# sprite_is_ours: true when the existing sprite provably holds
+# OUR partial deploy (our service cmd + our model digest).
+# Anything else is foreign — never adopt.
+sprite_is_ours() {
+  local flybin="$1" out remote locald
+  out="$("$flybin" sprites exec -o "$FLY_ORG" -s "$FLY_SPRITE" -- sprite-env services get agent-wake 2>/dev/null)" || return 1
+  printf '%s' "$out" | grep -q "$FLY_SPRITE_DIR/sprite-wake" || return 1
+  remote="$("$flybin" sprites exec -o "$FLY_ORG" -s "$FLY_SPRITE" -- sha256sum "$FLY_SPRITE_DIR/model.json" 2>/dev/null | cut -d' ' -f1 | tr -d '\r\n ')"
+  [ -n "$remote" ] || return 1
+  locald="$(sha256sum "$FLY_ROOT/scripts/demo/model.json" 2>/dev/null | cut -d' ' -f1)"
+  [ -n "$locald" ] || return 1
+  [ "$remote" = "$locald" ]
+}
+
+# sprite_resolve sets SPRITE_ACTION=create|converge (or exits 2).
+# Taken-but-foreign sprites refuse hard (rename via
+# FLY_SPRITE_OVERRIDE). Taken-but-ours prompts adopt-or-rename
+# (TTY, or FLY_DEPLOY_CHOICE for the harness).
+sprite_resolve() {
+  local flybin="$1"
+  if ! sprite_taken "$flybin"; then
+    SPRITE_ACTION=create
+    return 0
+  fi
+  if fly_deployed && [ "$(fly_state_get deployed sprite)" = "$FLY_SPRITE" ]; then
+    SPRITE_ACTION=converge
+    return 0
+  fi
+  if ! sprite_is_ours "$flybin"; then
+    fly_err "refusing: sprite $FLY_SPRITE is foreign (rename via FLY_SPRITE_OVERRIDE)"
+    return 2
+  fi
+  local choice="${FLY_DEPLOY_CHOICE:-}"
+  if [ -z "$choice" ]; then
+    [ -t 0 ] || { fly_err "sprite $FLY_SPRITE holds our partial deploy but no TTY is present to choose (set FLY_DEPLOY_CHOICE=adopt, or FLY_SPRITE_OVERRIDE to rename)"; return 2; }
+    printf 'Sprite %s holds OUR partial deploy (service + model digest match).\n[a]dopt it, [n]ew name, [q]uit: ' "$FLY_SPRITE" >&2
+    IFS= read -r choice < /dev/tty || { fly_err "read failed"; return 2; }
+  fi
+  case "$choice" in
+    a|A|adopt)
+      SPRITE_ACTION=converge
+      return 0
+      ;;
+    n|N|new|rename)
+      local new=""
+      if [ -t 0 ]; then
+        printf 'New sprite name (lowercase letters, digits, dashes): ' >&2
+        IFS= read -r new < /dev/tty || { fly_err "read failed"; return 2; }
+      elif [ -n "${FLY_SPRITE_OVERRIDE:-}" ]; then
+        new="$FLY_SPRITE_OVERRIDE"
+      else
+        fly_err "rename needs a TTY or FLY_SPRITE_OVERRIDE"
+        return 2
+      fi
+      case "$new" in
+        ""|*[!a-z0-9-]*|"-"*|*"-") fly_err "refusing: bad sprite name: $new"; return 2 ;;
+      esac
+      FLY_SPRITE="$new"
+      if sprite_taken "$flybin"; then
+        fly_err "refusing: $new is also taken"
+        return 2
+      fi
+      SPRITE_ACTION=create
+      return 0
+      ;;
+    *) fly_err "aborted (nothing changed)"; return 2 ;;
+  esac
+}
 
 # app_is_empty: true when the app holds no state worth
 # protecting (no machines, secrets, releases, volumes, or
