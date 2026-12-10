@@ -35,7 +35,7 @@ done
 echo "fly:deploy: 5 owner secrets present" >&2
 
 # --- 3. Deploy the image (exactly 1 Machine) ---
-(cd "$FLY_ROOT" && "$FLYBIN" deploy --config fly/fly.toml --dockerfile fly/Dockerfile -a "$FLY_APP" --remote-only) || {
+(cd "$FLY_ROOT" && "$FLYBIN" deploy --config fly/fly.toml --dockerfile fly/Dockerfile -a "$FLY_APP" --remote-only --ha=false) || {
   fly_err "fly deploy failed"; exit 2
 }
 machines="$("$FLYBIN" machine list -a "$FLY_APP" --json 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo '?')"
