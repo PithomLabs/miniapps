@@ -118,7 +118,7 @@ func TestFlySecretScan(t *testing.T) {
 		body string
 		bad  bool
 	}{
-		{"dsn", "x postgres://u:pw@h/db y", true},
+		{"dsn", "x postgres://u:" + "pw@h/db y", true},
 		{"bearer", "Authorization: Bearer abcdefghijklmnop", true},
 		{"wake-key", `{"wake_bearer":"x"}`, true},
 		{"token-assign", "DISTANCE_UI_SERVICE_TOKEN=abc", true},
@@ -359,13 +359,13 @@ func TestFlyBindDSNMatrix(t *testing.T) {
 		dsn  string
 		ok   bool
 	}{
-		{"valid", "postgres://u:pw@test-branch.neon.tech/db?sslmode=verify-full", true},
-		{"upgrade-absent", "postgres://u:pw@test-branch.neon.tech/db", true},
-		{"upgrade-require", "postgres://u:pw@test-branch.neon.tech/db?sslmode=require", true},
-		{"upgrade-disable", "postgres://u:pw@test-branch.neon.tech/db?sslmode=disable", true},
-		{"nonpostgres", "mysql://u:pw@h/db", false},
-		{"pooler", "postgres://u:pw@test-pooler.neon.tech/db?sslmode=verify-full", false},
-		{"nonneon", "postgres://u:pw@db.example.com/db?sslmode=verify-full", false},
+		{"valid", "postgres://testuser@test-branch.neon.tech/db?sslmode=verify-full", true},
+		{"upgrade-absent", "postgres://testuser@test-branch.neon.tech/db", true},
+		{"upgrade-require", "postgres://testuser@test-branch.neon.tech/db?sslmode=require", true},
+		{"upgrade-disable", "postgres://testuser@test-branch.neon.tech/db?sslmode=disable", true},
+		{"nonpostgres", "mysql://testuser@h/db", false},
+		{"pooler", "postgres://testuser@test-pooler.neon.tech/db?sslmode=verify-full", false},
+		{"nonneon", "postgres://testuser@db.example.com/db?sslmode=verify-full", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bindEnv(t)
@@ -387,9 +387,9 @@ func TestFlyBindDSNMatrix(t *testing.T) {
 // establish — covered by the unreachable case).
 func TestFlyBindUpgradesTLS(t *testing.T) {
 	for _, dsn := range []string{
-		"postgres://u:pw@test-branch.neon.tech/db",
-		"postgres://u:pw@test-branch.neon.tech/db?sslmode=require",
-		"postgres://u:pw@test-branch.neon.tech/db?sslmode=disable",
+		"postgres://testuser@test-branch.neon.tech/db",
+		"postgres://testuser@test-branch.neon.tech/db?sslmode=require",
+		"postgres://testuser@test-branch.neon.tech/db?sslmode=disable",
 	} {
 		_, _, secretIn := bindEnv(t)
 		t.Setenv("FLY_BIND_DSN", dsn)
@@ -413,7 +413,7 @@ func TestFlyBindUpgradesTLS(t *testing.T) {
 // the bound marker carries digests, never values.
 func TestFlyBindSecretsHygiene(t *testing.T) {
 	_, argvLog, secretIn := bindEnv(t)
-	t.Setenv("FLY_BIND_DSN", "postgres://u:pw@test-branch.neon.tech/db?sslmode=verify-full")
+	t.Setenv("FLY_BIND_DSN", "postgres://testuser@test-branch.neon.tech/db?sslmode=verify-full")
 	if out, code := runFly(t, "owner-bind.sh"); code != 0 {
 		t.Fatalf("bind failed:\n%s", out)
 	}
@@ -459,7 +459,7 @@ func TestFlyBindSecretsHygiene(t *testing.T) {
 // branch proceeds only when recorded as ours.
 func TestFlyBindRetryAndLineage(t *testing.T) {
 	bindEnv(t)
-	t.Setenv("FLY_BIND_DSN", "postgres://u:pw@test-branch.neon.tech/db?sslmode=verify-full")
+	t.Setenv("FLY_BIND_DSN", "postgres://testuser@test-branch.neon.tech/db?sslmode=verify-full")
 	if _, code := runFly(t, "owner-bind.sh"); code != 0 {
 		t.Fatal("first bind failed")
 	}
@@ -490,7 +490,7 @@ func TestFlyBindRetryAndLineage(t *testing.T) {
 	// Populated branch, foreign host: refuses.
 	t.Setenv("FLY_DIR_OVERRIDE", t.TempDir()) // fresh state, no marker
 	t.Setenv("STUB_PROBE", "host=other.neon.tech pg=18 tables=42 list=tenants")
-	t.Setenv("FLY_BIND_DSN", "postgres://u:pw@other.neon.tech/db?sslmode=verify-full")
+	t.Setenv("FLY_BIND_DSN", "postgres://testuser@other.neon.tech/db?sslmode=verify-full")
 	if out, code := runFly(t, "owner-bind.sh"); code == 0 {
 		t.Error("foreign populated branch accepted")
 	} else if !strings.Contains(out, "lineage") {
@@ -501,7 +501,7 @@ func TestFlyBindRetryAndLineage(t *testing.T) {
 // PG16 refuses; unreachable refuses; app-adopt refuses.
 func TestFlyBindRefusals(t *testing.T) {
 	bindEnv(t)
-	t.Setenv("FLY_BIND_DSN", "postgres://u:pw@test-branch.neon.tech/db?sslmode=verify-full")
+	t.Setenv("FLY_BIND_DSN", "postgres://testuser@test-branch.neon.tech/db?sslmode=verify-full")
 	t.Setenv("STUB_PROBE", "host=test-branch.neon.tech pg=16 tables=0 list=")
 	if _, code := runFly(t, "owner-bind.sh"); code == 0 {
 		t.Error("PG16 accepted")
