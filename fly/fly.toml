@@ -1,0 +1,39 @@
+# fly.toml — Distance reference demo on Fly (WP3/WP5).
+#
+# One App, one Machine (iad), public UI only. Core + notify-stub
+# stay loopback-inside-the-Machine. Secrets arrive via `fly
+# secrets` (WP4/WP5) — never in this file. Deploy with:
+#   fly deploy --config fly/fly.toml --dockerfile fly/Dockerfile -a <app>
+app = "distance-ref-live"
+primary_region = "iad"
+
+[build]
+  dockerfile = "fly/Dockerfile"
+
+[env]
+  DISTANCE_UI_PORT = "8080"
+  DISTANCE_CORE_PORT = "8182"
+  DISTANCE_NOTIFY_PORT = "18099"
+  DISTANCE_UI_BIND = "0.0.0.0"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 50
+    hard_limit = 100
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/readyz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PithomLabs/miniapps/distance/local"
+
 	"github.com/PithomLabs/miniapps/distance/core/wake"
 	"github.com/PithomLabs/miniapps/distance/core/worker"
 )
@@ -79,4 +81,74 @@ func TestSelectWaker(t *testing.T) {
 		t.Fatalf("how: %q", how)
 	}
 	var _ worker.Waker = w
+}
+
+// childEnv separation: the UI child gets relay config only
+// (never the DSN, bootstrap, sprite, or notify secrets); the
+// Core child gets its four config groups; unknowns get PATH.
+func TestChildEnvSeparation(t *testing.T) {
+	full := map[string]string{
+		"PATH":                        "/usr/bin",
+		"DISTANCE_DATABASE_URL":       "postgres://dsn",
+		"DISTANCE_AGENT_BOOTSTRAP":    "boot",
+		"DISTANCE_UI_SERVICE_TOKEN":   "svc",
+		"DISTANCE_UI_SESSION_SECRET":  "sess",
+		"DISTANCE_CORE_URL":           "http://127.0.0.1:8082",
+		"DISTANCE_CORE_PORT":          "8082",
+		"DISTANCE_UI_BIND":            "0.0.0.0",
+		"DISTANCE_DEMO_NOTIFY_URL":    "http://127.0.0.1:18099",
+		"DISTANCE_NOTIFY_PORT":        "18099",
+		"DISTANCE_SPRITE_WAKE_URL":    "https://sprite.invalid",
+		"DISTANCE_SPRITE_WAKE_TOKEN":  "tok",
+		"DISTANCE_AGENT_BIN":          "/bin/agent",
+		"DISTANCE_AGENT_MODEL_SCRIPT": "/model.json",
+		"HOME":                        "/root",
+		"AWS_SECRET_ACCESS_KEY":       "nope",
+	}
+	for k, v := range full {
+		t.Setenv(k, v)
+	}
+	has := func(env []string, k string) bool {
+		for _, kv := range env {
+			if kk, _, ok := strings.Cut(kv, "="); ok && kk == k {
+				return true
+			}
+		}
+		return false
+	}
+	ui := childEnv(local.RoleUI)
+	for _, want := range []string{"PATH", "DISTANCE_CORE_URL", "DISTANCE_CORE_PORT",
+		"DISTANCE_UI_SERVICE_TOKEN", "DISTANCE_UI_SESSION_SECRET", "DISTANCE_UI_BIND"} {
+		if !has(ui, want) {
+			t.Errorf("ui env misses %s", want)
+		}
+	}
+	for _, no := range []string{"DISTANCE_DATABASE_URL", "DISTANCE_AGENT_BOOTSTRAP",
+		"DISTANCE_SPRITE_WAKE_URL", "DISTANCE_SPRITE_WAKE_TOKEN",
+		"DISTANCE_DEMO_NOTIFY_URL", "DISTANCE_NOTIFY_PORT",
+		"DISTANCE_AGENT_BIN", "DISTANCE_AGENT_MODEL_SCRIPT",
+		"HOME", "AWS_SECRET_ACCESS_KEY"} {
+		if has(ui, no) {
+			t.Errorf("ui env leaks %s", no)
+		}
+	}
+	core := childEnv(local.RoleCore)
+	for _, want := range []string{"PATH", "DISTANCE_DATABASE_URL", "DISTANCE_AGENT_BOOTSTRAP",
+		"DISTANCE_UI_SERVICE_TOKEN", "DISTANCE_DEMO_NOTIFY_URL", "DISTANCE_NOTIFY_PORT",
+		"DISTANCE_SPRITE_WAKE_URL", "DISTANCE_SPRITE_WAKE_TOKEN",
+		"DISTANCE_AGENT_BIN", "DISTANCE_AGENT_MODEL_SCRIPT"} {
+		if !has(core, want) {
+			t.Errorf("core env misses %s", want)
+		}
+	}
+	for _, no := range []string{"DISTANCE_UI_SESSION_SECRET", "DISTANCE_CORE_URL",
+		"DISTANCE_CORE_PORT", "DISTANCE_UI_BIND", "HOME", "AWS_SECRET_ACCESS_KEY"} {
+		if has(core, no) {
+			t.Errorf("core env leaks %s", no)
+		}
+	}
+	other := childEnv("agent")
+	if len(other) != 1 || !has(other, "PATH") {
+		t.Errorf("unknown role env: %q (want PATH only)", other)
+	}
 }

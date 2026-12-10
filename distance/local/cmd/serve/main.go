@@ -385,6 +385,10 @@ func supervise() int {
 		cmd := exec.CommandContext(ctx, self, "--role", k.role, "--port", k.port)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
+		// Least privilege per child (the UI must never see
+		// the DSN or agent bootstrap, even though the
+		// supervisor holds the full environment).
+		cmd.Env = childEnv(k.role)
 		if err := cmd.Start(); err != nil {
 			fmt.Fprintln(os.Stderr, "serve: start", k.role, err)
 			stopProcs(procs)
@@ -403,6 +407,43 @@ func supervise() int {
 		stopProcs(procs)
 		return 0
 	}
+}
+
+// childEnv builds the allowlisted environment for one supervised
+// role (audited against every os.Getenv in this binary — a new
+// read without an allowlist entry fails closed in the child).
+// PATH is the only generic entry (binary resolution); every
+// secret is role-scoped. Unknown roles get PATH only.
+func childEnv(role string) []string {
+	allow := map[string]bool{"PATH": true}
+	switch role {
+	case local.RoleUI:
+		for _, k := range []string{
+			"DISTANCE_CORE_URL", "DISTANCE_CORE_PORT",
+			"DISTANCE_UI_SERVICE_TOKEN", "DISTANCE_UI_SESSION_SECRET",
+			"DISTANCE_UI_BIND",
+		} {
+			allow[k] = true
+		}
+	case local.RoleCore:
+		for _, k := range []string{
+			"DISTANCE_DATABASE_URL",
+			"DISTANCE_AGENT_BOOTSTRAP",
+			"DISTANCE_UI_SERVICE_TOKEN",
+			"DISTANCE_DEMO_NOTIFY_URL", "DISTANCE_NOTIFY_PORT",
+			"DISTANCE_SPRITE_WAKE_URL", "DISTANCE_SPRITE_WAKE_TOKEN",
+			"DISTANCE_AGENT_BIN", "DISTANCE_AGENT_MODEL_SCRIPT",
+		} {
+			allow[k] = true
+		}
+	}
+	out := make([]string, 0, len(allow))
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && allow[k] {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 func stopProcs(procs []*os.Process) {
