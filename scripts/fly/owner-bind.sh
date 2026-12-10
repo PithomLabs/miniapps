@@ -43,15 +43,19 @@ case "$HOST" in
   *.neon.tech) ;;
   *) fly_err "refusing: host $HOST is not a Neon branch endpoint (*.neon.tech)"; exit 2 ;;
 esac
-# TLS: explicit weaker sslmode refuses; absent upgrades to verify-full.
+# TLS: any non-verify-full sslmode upgrades to verify-full
+# (Studio-tested normalizeDSNFile rule: the dashboard default
+# `require` still encrypts but skips hostname verification, so
+# we strengthen it — never weaken). The live probe below then
+# fails closed if verification cannot actually establish.
 MODE="$(printf '%s' "$DSN" | python3 -c 'import sys,urllib.parse as u; print(dict(u.parse_qsl(u.urlsplit(sys.stdin.read().strip()).query)).get("sslmode",""))')"
-case "$MODE" in
-  ""|verify-full) ;;
-  *) fly_err "refusing: sslmode=$MODE (verify-full required)"; exit 2 ;;
-esac
-if [ -z "$MODE" ]; then
+if [ "$MODE" != "verify-full" ]; then
   DSN="$(printf '%s' "$DSN" | python3 -c 'import sys,urllib.parse as u; p=u.urlsplit(sys.stdin.read().strip()); q=[(k,v) for k,v in u.parse_qsl(p.query) if k.lower()!="sslmode"]; q.append(("sslmode","verify-full")); print(u.urlunsplit((p.scheme,p.netloc,p.path,u.urlencode(q),p.fragment)))')" || { fly_err "DSN normalize failed"; exit 2; }
-  echo "fly:owner-bind: sslmode upgraded to verify-full" >&2
+  if [ -z "$MODE" ]; then
+    echo "fly:owner-bind: sslmode set to verify-full" >&2
+  else
+    echo "fly:owner-bind: sslmode upgraded $MODE -> verify-full" >&2
+  fi
 fi
 
 # --- 2. Non-production confirmation (typed, explicit) ---

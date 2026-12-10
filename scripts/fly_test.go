@@ -288,12 +288,12 @@ func TestFlyBindDSNMatrix(t *testing.T) {
 		ok   bool
 	}{
 		{"valid", "postgres://u:pw@test-branch.neon.tech/db?sslmode=verify-full", true},
-		{"upgrade", "postgres://u:pw@test-branch.neon.tech/db", true},
+		{"upgrade-absent", "postgres://u:pw@test-branch.neon.tech/db", true},
+		{"upgrade-require", "postgres://u:pw@test-branch.neon.tech/db?sslmode=require", true},
+		{"upgrade-disable", "postgres://u:pw@test-branch.neon.tech/db?sslmode=disable", true},
 		{"nonpostgres", "mysql://u:pw@h/db", false},
 		{"pooler", "postgres://u:pw@test-pooler.neon.tech/db?sslmode=verify-full", false},
 		{"nonneon", "postgres://u:pw@db.example.com/db?sslmode=verify-full", false},
-		{"weak-tls", "postgres://u:pw@test-branch.neon.tech/db?sslmode=require", false},
-		{"disabled-tls", "postgres://u:pw@test-branch.neon.tech/db?sslmode=disable", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bindEnv(t)
@@ -309,19 +309,31 @@ func TestFlyBindDSNMatrix(t *testing.T) {
 	}
 }
 
-// Upgrade path provably lands verify-full in the imported secret.
+// Upgrade paths provably land verify-full in the imported
+// secret (absent, require, and disable all normalize up;
+// the live probe fails closed if verification cannot
+// establish — covered by the unreachable case).
 func TestFlyBindUpgradesTLS(t *testing.T) {
-	_, _, secretIn := bindEnv(t)
-	t.Setenv("FLY_BIND_DSN", "postgres://u:pw@test-branch.neon.tech/db")
-	if out, code := runFly(t, "owner-bind.sh"); code != 0 {
-		t.Fatalf("bind failed:\n%s", out)
-	}
-	raw, err := os.ReadFile(secretIn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(raw), "sslmode=verify-full") {
-		t.Fatalf("imported DSN lacks verify-full: %q", raw)
+	for _, dsn := range []string{
+		"postgres://u:pw@test-branch.neon.tech/db",
+		"postgres://u:pw@test-branch.neon.tech/db?sslmode=require",
+		"postgres://u:pw@test-branch.neon.tech/db?sslmode=disable",
+	} {
+		_, _, secretIn := bindEnv(t)
+		t.Setenv("FLY_BIND_DSN", dsn)
+		if out, code := runFly(t, "owner-bind.sh"); code != 0 {
+			t.Fatalf("bind failed for %s:\n%s", dsn, out)
+		}
+		raw, err := os.ReadFile(secretIn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), "sslmode=verify-full") {
+			t.Fatalf("imported DSN lacks verify-full for %s: %q", dsn, raw)
+		}
+		if strings.Contains(string(raw), "sslmode=require") || strings.Contains(string(raw), "sslmode=disable") {
+			t.Fatalf("weak mode survives for %s: %q", dsn, raw)
+		}
 	}
 }
 
