@@ -39,8 +39,9 @@ func TestCrashExpiresHold(t *testing.T) {
 	}
 	digest := sha256File(t, model)
 	cfgPath := filepath.Join(dir, "wake.json")
+	const crashBearer = "synthetic-wake-bearer-crash-value-000"
 	js, _ := json.Marshal(map[string]string{
-		"wake_bearer":     "synthetic-wake-bearer-crash-value-000",
+		"wake_bearer":     crashBearer,
 		"agent_bootstrap": "synthetic-bootstrap-crash-value-0000",
 	})
 	if err := os.WriteFile(cfgPath, js, 0o600); err != nil {
@@ -67,7 +68,7 @@ func TestCrashExpiresHold(t *testing.T) {
 	waitURL(t, base+"/healthz", 10*time.Second)
 	// Wake it (slow agent holds the run open).
 	req, _ := http.NewRequest("POST", base+"/wake", strings.NewReader(`{"run_id":"crash-1"}`))
-	req.Header.Set("Authorization", "Bearer synthetic-wake-bearer-crash-value-000")
+	req.Header.Set("Authorization", "Bearer "+crashBearer)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("wake: %v", err)

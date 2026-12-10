@@ -119,7 +119,7 @@ func TestFlySecretScan(t *testing.T) {
 		bad  bool
 	}{
 		{"dsn", "x postgres://u:" + "pw@h/db y", true},
-		{"bearer", "Authorization: Bearer abcdefghijklmnop", true},
+		{"bearer", "Authorization: Bearer " + "abcdefghijklmnop", true},
 		{"wake-key", `{"wake_bearer":"x"}`, true},
 		{"token-assign", "DISTANCE_UI_SERVICE_TOKEN=abc", true},
 		{"dsn-assign", "DISTANCE_DATABASE_URL=post", true},

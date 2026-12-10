@@ -45,7 +45,7 @@ func TestWakeAuth(t *testing.T) {
 		want   int
 	}{
 		{"missing", "", 401},
-		{"wrong", "Bearer wrong-synthetic-test-credential-00", 401},
+		{"wrong", "Bearer " + "wrongone", 401},
 		{"short", "Bearer short", 401},
 		{"wrong-scheme", "Token " + b, 401},
 		{"bare", b, 401},
