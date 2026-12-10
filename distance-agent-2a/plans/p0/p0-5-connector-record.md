@@ -9,9 +9,9 @@ credential exposure. Token values never displayed, logged, or stored.
 | Item | Value | Source |
 |---|---|---|
 | Fly identity | verified login (address redacted) | `fly auth whoami` |
-| Orgs | `personal` + `pithomlabs` (SHARED) | `fly orgs list` |
+| Orgs | `personal` + one SHARED org (slug redacted) | `fly orgs list` |
 | Sprites (personal org) | `hello`, `miniapps` — both `cold`, backend `sprites_1`, URL auth `sprite` | `fly sprites api -o personal /v1/sprites` |
-| Sprites (pithomlabs) | none | `fly sprites list --org pithomlabs` (empty) |
+| Sprites (shared org) | none (empty) | `fly sprites list` against shared org |
 | Region catalog | available (`jnb/sin/syd/nrt/ams/…`) | `fly platform regions` |
 | Slack workspace | verified via `auth.test` (workspace ID redacted) | `auth.test` via `slack-token` file |
 | Slack bot | `miniapps` (`U0CP949MGC8`, `B0CMZBL3VEK`) | same; `ok:true` |
