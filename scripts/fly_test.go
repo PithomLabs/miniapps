@@ -32,13 +32,14 @@ case "$1 $2" in
   "sprites file") echo "pushed";;
   "sprites api") printf '%s' "${STUB_API:-}";;
   "sprites create") echo "sprite created";;
-  "secrets import") case "$*" in *"-o "*) echo "stub: unknown shorthand flag: 'o'" >&2; exit 1;; esac; cat > "$STUB_SECRET_STDIN"; echo "imported";;
-  "secrets list") case "$*" in *"-o "*) echo "stub: unknown shorthand flag: 'o'" >&2; exit 1;; esac; echo "${STUB_SECRETS:-[]}";;
+  "secrets import") if printf '%s' "$*" | grep -q -- "-o "; then echo "stub: unknown shorthand flag: 'o'" >&2; exit 1; fi; cat > "$STUB_SECRET_STDIN"; echo "imported";;
+  "secrets list") if printf '%s' "$*" | grep -q -- "-o "; then echo "stub: unknown shorthand flag: 'o'" >&2; exit 1; fi; echo "${STUB_SECRETS:-[]}";;
   "machine list") echo "${STUB_MACHINES:-[]}";;
   "machine stop") echo "stopped $3";;
   "releases -a") echo "${STUB_RELEASES:-[]}";;
   "volumes list") echo "${STUB_VOLUMES:-[]}";;
-  "ips list") printf '%s' "${STUB_IPS:-}";;
+  "ips list") printf '%s' "${STUB_IPS:-[]}";;
+
   "platform regions") echo "${STUB_REGIONS:-iad sin}";;
   "status ") echo "app status ok";;
   "checks list") echo "checks ok";;
@@ -77,6 +78,15 @@ func runFly(t *testing.T, script string, args ...string) (string, int) {
 		}
 	}
 	return string(out), code
+}
+
+// The harness stub itself parses (a broken stub fails every
+// test with misleading errors — check it first, explicitly).
+func TestFlyStubParses(t *testing.T) {
+	flybin, _ := writeStub(t)
+	if out, err := exec.Command("bash", "-n", flybin).CombinedOutput(); err != nil {
+		t.Fatalf("stub syntax: %v\n%s", err, out)
+	}
 }
 
 // All suite scripts parse.
@@ -179,6 +189,12 @@ func TestFlyPreflight(t *testing.T) {
 		t.Errorf("no live-state warning:\n%s", out)
 	}
 	t.Setenv("STUB_MACHINES", `[]`)
+	// Taken with a dedicated (billable) IP: BLOCKED.
+	t.Setenv("STUB_IPS", `[{"Type":"dedicated"}]`)
+	if _, code := runFly(t, "preflight.sh"); code == 0 {
+		t.Error("taken app with dedicated IP accepted")
+	}
+	t.Setenv("STUB_IPS", `[]`)
 	t.Setenv("STUB_APPS", `[]`)
 	t.Setenv("STUB_SPRITES", "distance-ref-agent")
 	if _, code := runFly(t, "preflight.sh"); code == 0 {

@@ -99,9 +99,11 @@ app_is_empty() {
   [ "$n" = "0" ] || return 1
   n="$("$flybin" volumes list -a "$app" --json 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo '?')"
   [ "$n" = "0" ] || return 1
-  if "$flybin" ips list -a "$app" 2>/dev/null | grep -qi "dedicated"; then
-    return 1
-  fi
+  # Dedicated IPs cost monthly; shared/none are free. (Match the
+  # JSON Type field — the human table's docs line mentions the
+  # word "dedicated" and must not trip this.)
+  n="$("$flybin" ips list -a "$app" --json 2>/dev/null | python3 -c 'import json,sys; print(sum(1 for i in json.load(sys.stdin) if str(i.get("Type","")).lower()=="dedicated"))' 2>/dev/null || echo '?')"
+  [ "$n" = "0" ] || return 1
   return 0
 }
 fly_state_get() { # file key (files: bound, deployed)
