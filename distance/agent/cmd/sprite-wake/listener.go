@@ -108,6 +108,7 @@ func (l *Listener) handleWake(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
+	l.log.Printf("wake %s: task hold created (ttl %s)", task, l.cfg.TaskExpire)
 	ctx, cancel := context.WithCancel(context.Background())
 	args := []string{"--core-url", l.cfg.CoreURL, "--tenant", l.cfg.Tenant,
 		"--bootstrap-env", l.cfg.BootstrapEnv, "--model-script", l.cfg.ModelScript,
@@ -177,6 +178,8 @@ func (l *Listener) supervise(cmd *exec.Cmd, cancel context.CancelFunc, task stri
 			}
 			if derr := l.tasks.Delete(task); derr != nil {
 				l.log.Printf("wake %s: task delete: %v", task, derr)
+			} else {
+				l.log.Printf("wake %s: task hold released", task)
 			}
 			return
 		case t := <-tick.C:
