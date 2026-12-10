@@ -17,7 +17,7 @@ FLYBIN="$(fly_bin)" || exit 2
   echo "== checks =="
   "$FLYBIN" checks list -a "$FLY_APP" 2>&1 | head -8 || true
   echo "== secrets (names only) =="
-  "$FLYBIN" secrets list -a "$FLY_APP" --json 2>/dev/null | python3 -c 'import json,sys; print(" ".join(sorted(s["Name"] for s in json.load(sys.stdin))))' 2>/dev/null || echo "(none)"
+  "$FLYBIN" secrets list -a "$FLY_APP" --json 2>/dev/null | python3 -c 'import json,sys; print(" ".join(sorted(s["name"] for s in json.load(sys.stdin))))' 2>/dev/null || echo "(none)"
   echo "== sprite: $FLY_SPRITE =="
   "$FLYBIN" sprites info -s "$FLY_SPRITE" -o "$FLY_ORG" 2>&1 || echo "(sprite missing)"
   echo "== local state =="

@@ -470,7 +470,7 @@ func TestFlyBindRefusals(t *testing.T) {
 	t.Setenv("STUB_PROBE_EXIT", "0")
 	// Taken + live state: hard refuse (never adopt).
 	t.Setenv("STUB_APPS", `[{"Name":"distance-ref-live"}]`)
-	t.Setenv("STUB_SECRETS", `[{"Name":"OTHER"}]`)
+	t.Setenv("STUB_SECRETS", `[{"name":"OTHER"}]`)
 	if out, code := runFly(t, "owner-bind.sh"); code == 0 {
 		t.Error("adopted app with live state")
 	} else if !strings.Contains(out, "live state") {

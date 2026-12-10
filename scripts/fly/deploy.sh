@@ -28,7 +28,7 @@ trap 'rm -rf "$TMPD"' EXIT INT TERM
 echo "fly:deploy: app ok: $FLY_APP" >&2
 
 # --- 2. Secrets present (names only) ---
-have="$("$FLYBIN" secrets list -a "$FLY_APP" --json 2>/dev/null | python3 -c 'import json,sys; print(" ".join(sorted(s["Name"] for s in json.load(sys.stdin))))' 2>/dev/null || true)"
+have="$("$FLYBIN" secrets list -a "$FLY_APP" --json 2>/dev/null | python3 -c 'import json,sys; print(" ".join(sorted(s["name"] for s in json.load(sys.stdin))))' 2>/dev/null || true)"
 for n in $FLY_SECRETS_OWNER; do
   case " $have " in *" $n "*) ;; *) fly_err "secret missing: $n (re-run task fly:owner-bind)"; exit 2 ;; esac
 done
